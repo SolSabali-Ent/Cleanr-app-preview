@@ -50,6 +50,7 @@ export function KinexHandoffPanel() {
   const [relationshipDeliveryEnabled, setRelationshipDeliveryEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [draining, setDraining] = useState(false);
+  const [selectedEventId, setSelectedEventId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -93,14 +94,16 @@ export function KinexHandoffPanel() {
     setLoading(false);
   }
 
-  async function drainOrdinaryEvents() {
-    if (draining) return;
+  async function processSelectedEvent() {
+    const selected = outbox.find((row) => row.id === selectedEventId);
+    if (draining || !selected || selected.status !== "queued") return;
+    if (!window.confirm(`Transfer only ${selected.event_type} (${selected.id}) to Kinex?`)) return;
     setDraining(true);
     setError(null);
     setNotice(null);
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("admin-process-kinex-outbox", {
-        body: { batch_size: 10 },
+        body: { event_id: selected.id },
       });
       if (invokeError) throw invokeError;
       const result = data?.result ?? data;
@@ -108,10 +111,11 @@ export function KinexHandoffPanel() {
       const sent = Number(result?.sent ?? 0);
       const failed = Number(result?.failed ?? 0);
       const runId = data?.run_id ? String(data.run_id) : null;
-      setNotice(`Drain complete: ${claimed} claimed · ${sent} sent · ${failed} failed${runId ? ` · audit ${runId}` : ""}.`);
+      setNotice(`Transfer complete: ${claimed} claimed · ${sent} sent · ${failed} failed${runId ? ` · audit ${runId}` : ""}.`);
+      setSelectedEventId("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to drain the Kinex outbox.");
+      setError(err instanceof Error ? err.message : "Unable to transfer the selected Kinex event.");
     } finally {
       setDraining(false);
     }
@@ -144,10 +148,21 @@ export function KinexHandoffPanel() {
           actions={
             <>
               <AdminSecondaryButton disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh"}</AdminSecondaryButton>
-              <AdminPrimaryButton disabled={draining} onClick={() => void drainOrdinaryEvents()}>{draining ? "Draining…" : "Drain ordinary events"}</AdminPrimaryButton>
+              <AdminPrimaryButton disabled={draining || loading || !outbox.some((row) => row.id === selectedEventId && row.status === "queued")} onClick={() => void processSelectedEvent()}>{draining ? "Transferring…" : "Transfer selected event"}</AdminPrimaryButton>
             </>
           }
         />
+
+        <AdminPanel className="mt-3" padding="compact">
+          <label htmlFor="kinex-pilot-event" className="block text-xs font-semibold text-slate-900">Pilot event</label>
+          <select id="kinex-pilot-event" value={selectedEventId} disabled={loading || draining} onChange={(event) => setSelectedEventId(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900">
+            <option value="">Select one queued event</option>
+            {outbox.filter((row) => row.status === "queued").map((row) => (
+              <option key={row.id} value={row.id}>{row.event_type} · {formatTimestamp(row.created_at)} · {row.id}</option>
+            ))}
+          </select>
+          <p className="mt-2 text-xs text-slate-500">Select only a verified pilot event. No bulk transfer. Server eligibility checks still apply.</p>
+        </AdminPanel>
 
         {error ? <div className="mt-3"><AdminNotice tone="warning">{error}</AdminNotice></div> : null}
         {notice ? <div className="mt-3"><AdminNotice tone="success">{notice}</AdminNotice></div> : null}
@@ -196,7 +211,7 @@ export function KinexHandoffPanel() {
           <div className="space-y-4 border-t border-slate-200 px-5 py-4">
             <KinexDrainAuditCard />
             <div className="rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-600">
-              Cleanr persists payment, relationship context, and durable assignment truth. Kinex owns orchestration and routing. Relationship-pending delivery remains gated until the Kinex routing migration and callback worker are verified live; ordinary lifecycle events may still be drained independently.
+              Cleanr persists payment, relationship context, and durable assignment truth. Kinex owns orchestration and routing. Relationship-pending delivery remains gated until the Kinex routing migration and callback worker are verified live; only explicitly selected eligible pilot events may be transferred.
             </div>
           </div>
         </details>
