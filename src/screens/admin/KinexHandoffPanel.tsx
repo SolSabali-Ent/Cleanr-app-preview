@@ -44,6 +44,10 @@ function formatTimestamp(value: string | null) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
+function canTransfer(row: OutboxRow) {
+  return row.status === "queued" || (row.status === "failed" && !!row.next_retry_at && Date.parse(row.next_retry_at) <= Date.now());
+}
+
 export function KinexHandoffPanel() {
   const [bookings, setBookings] = useState<PendingBookingRow[]>([]);
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
@@ -96,7 +100,7 @@ export function KinexHandoffPanel() {
 
   async function processSelectedEvent() {
     const selected = outbox.find((row) => row.id === selectedEventId);
-    if (draining || !selected || selected.status !== "queued") return;
+    if (draining || !selected || !canTransfer(selected)) return;
     if (!window.confirm(`Transfer only ${selected.event_type} (${selected.id}) to Kinex?`)) return;
     setDraining(true);
     setError(null);
@@ -115,7 +119,9 @@ export function KinexHandoffPanel() {
       setSelectedEventId("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to transfer the selected Kinex event.");
+      await load();
+      const { data: failedRow } = await supabase.from("kinex_event_outbox").select("last_error,next_retry_at").eq("id", selected.id).maybeSingle();
+      setError(failedRow?.last_error ? `Transfer failed: ${failedRow.last_error} · next retry: ${formatTimestamp(failedRow.next_retry_at)}` : err instanceof Error ? err.message : "Unable to transfer the selected Kinex event.");
     } finally {
       setDraining(false);
     }
@@ -148,7 +154,7 @@ export function KinexHandoffPanel() {
           actions={
             <>
               <AdminSecondaryButton disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh"}</AdminSecondaryButton>
-              <AdminPrimaryButton disabled={draining || loading || !outbox.some((row) => row.id === selectedEventId && row.status === "queued")} onClick={() => void processSelectedEvent()}>{draining ? "Transferring…" : "Transfer selected event"}</AdminPrimaryButton>
+              <AdminPrimaryButton disabled={draining || loading || !outbox.some((row) => row.id === selectedEventId && canTransfer(row))} onClick={() => void processSelectedEvent()}>{draining ? "Transferring…" : "Transfer selected event"}</AdminPrimaryButton>
             </>
           }
         />
@@ -156,12 +162,12 @@ export function KinexHandoffPanel() {
         <AdminPanel className="mt-3" padding="compact">
           <label htmlFor="kinex-pilot-event" className="block text-xs font-semibold text-slate-900">Pilot event</label>
           <select id="kinex-pilot-event" value={selectedEventId} disabled={loading || draining} onChange={(event) => setSelectedEventId(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-900">
-            <option value="">Select one queued event</option>
-            {outbox.filter((row) => row.status === "queued").map((row) => (
-              <option key={row.id} value={row.id}>{row.event_type} · {formatTimestamp(row.created_at)} · {row.id}</option>
+            <option value="">Select one queued or failed event</option>
+            {outbox.filter((row) => row.status === "queued" || row.status === "failed").map((row) => (
+              <option key={row.id} value={row.id}>{row.event_type} · {row.status}{row.status === "failed" ? ` · ${row.last_error ?? "unknown error"} · retry ${formatTimestamp(row.next_retry_at)}` : ""} · {formatTimestamp(row.created_at)} · {row.id}</option>
             ))}
           </select>
-          <p className="mt-2 text-xs text-slate-500">Select only a verified pilot event. No bulk transfer. Server eligibility checks still apply.</p>
+          <p className="mt-2 text-xs text-slate-500">Select only a verified pilot event. Failed events can be retried after their retry time; refresh to update eligibility. No bulk transfer. Server eligibility checks still apply. Counts cover the latest 50 events.</p>
         </AdminPanel>
 
         {error ? <div className="mt-3"><AdminNotice tone="warning">{error}</AdminNotice></div> : null}
