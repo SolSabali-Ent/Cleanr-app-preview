@@ -7,12 +7,14 @@ import ScreeningScreen from "./ScreeningScreen";
 import ScreeningSubmittedScreen from "./ScreeningSubmittedScreen";
 import TransportationReadinessScreen from "./TransportationReadinessScreen";
 import PayoutSetupScreen from "./PayoutSetupScreen";
+import SetupProfilePhotoScreen from "./SetupProfilePhotoScreen";
 
 export default function ApplicationStepScreen() {
   const { step } = useParams<{ step: string }>();
 
   // Historical /application/agreement links resolve to the same canonical,
   // versioned CSP Terms surface. Do not maintain a second acceptance path.
+  if (step === "profile-photo") return <SetupProfilePhotoScreen />;
   if (step === "agreement") return <CSPTermsScreen />;
   if (step === "insurance") return <UploadInsuranceScreen />;
   if (step === "identity") return <IdentityScreen />;

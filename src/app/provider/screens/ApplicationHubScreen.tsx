@@ -61,7 +61,7 @@ export default function ApplicationHubScreen() {
       {
         label: "Profile photo",
         status: profile?.profile_photo_path?.trim() ? "Verified" : "Not started",
-        path: "/csp/dashboard/profile",
+        path: "/csp/dashboard/application/profile-photo",
         note: "Required for provider setup",
       },
       {
