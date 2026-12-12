@@ -52,7 +52,7 @@ export function StepAddress({ onNext }: StepAddressProps) {
   const { state, update } = useBooking();
   const [street, setStreet] = useState(state.serviceAddress.street);
   const [unit, setUnit] = useState(state.serviceAddress.unit);
-  const [city, setCity] = useState(state.serviceAddress.city || "Atlanta");
+  const [city, setCity] = useState(state.serviceAddress.city || "");
   const [region, setRegion] = useState(state.serviceAddress.state || "GA");
   const [zip, setZip] = useState(state.serviceAddress.zip || state.zipcode || "");
   const [loading, setLoading] = useState(false);
@@ -65,6 +65,17 @@ export function StepAddress({ onNext }: StepAddressProps) {
   const [autocompleteConfigured, setAutocompleteConfigured] = useState(true);
   const [choosingSuggestion, setChoosingSuggestion] = useState(false);
   const [selectedSuggestionStreet, setSelectedSuggestionStreet] = useState<string | null>(null);
+
+  useEffect(() => {
+    const normalizedZip = zip.trim().slice(0, 5);
+    if (!/^\d{5}$/.test(normalizedZip) || city.trim()) return;
+    let active = true;
+    void supabase.rpc("validate_service_zip", { p_zip: normalizedZip }).then(({ data, error }) => {
+      if (!active || error || !data || typeof data.city !== "string") return;
+      setCity(current => current.trim() ? current : data.city);
+    });
+    return () => { active = false; };
+  }, [zip, city]);
 
   useEffect(() => {
     let active = true;
