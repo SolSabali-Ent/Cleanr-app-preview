@@ -4,6 +4,8 @@ import { CheckCircle2, MapPin } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { supabase } from "../../lib/supabase";
 import { listMyServiceAddressesForBooking, type BookingServiceAddress } from "../../lib/customerServiceAddressApi";
+import { getCustomerActivationStatus } from "@/lib/customerActivation";
+import { listMarketplaceProvidersForZip } from "@/lib/providerPresence";
 import { useBooking } from "../bookingStore";
 
 interface StepAddressProps { onNext: () => void; onBack: () => void; }
@@ -90,7 +92,7 @@ export function StepAddress({ onNext }: StepAddressProps) {
     const timer = window.setTimeout(() => {
       setSuggestionsLoading(true);
       void supabase.functions.invoke("address-autocomplete", {
-        body: { action: "suggest", query, zip: state.zipcode || zip },
+        body: { action: "suggest", query, zip: zip || state.zipcode },
       }).then(({ data, error: fnError }) => {
         if (cancelled) return;
         if (fnError) {
@@ -148,9 +150,6 @@ export function StepAddress({ onNext }: StepAddressProps) {
       if (!result?.street || !result.city || !result.state || !result.zip) {
         throw new Error("We couldn't fill that address. Please enter it below.");
       }
-      if (state.zipcode && result.zip.slice(0, 5) !== state.zipcode.slice(0, 5)) {
-        throw new Error("That address is outside the ZIP you checked. Pick an address in the same ZIP.");
-      }
       setStreet(result.street);
       setSelectedSuggestionStreet(result.street.trim());
       setCity(result.city);
@@ -171,7 +170,20 @@ export function StepAddress({ onNext }: StepAddressProps) {
     setLoading(true);
     setError(null);
     try {
-      if (state.zipcode && zip.slice(0, 5) !== state.zipcode.slice(0, 5)) throw new Error("This address needs to match the ZIP you used to check availability.");
+      const nextZip = zip.trim().slice(0, 5);
+      const changed = nextZip !== state.zipcode;
+      let providerId = state.requestedProviderId;
+      let providerName = state.requestedProviderName;
+      if (changed) {
+        const status = await getCustomerActivationStatus(nextZip);
+        if (status.reason === "unknown") throw new Error("We couldn't check availability for this ZIP. Try again.");
+        if (!status.serviceable) throw new Error("Cleanr is not serving this ZIP yet.");
+        if (!status.bookingEnabled) throw new Error("Cleanr serves this area, but booking is not open here yet.");
+        if (providerId) {
+          const providers = await listMarketplaceProvidersForZip(nextZip, 50);
+          if (!providers.some(p => p.id === providerId)) throw new Error("Your selected CSP does not cover this ZIP. Go back to choose another CSP or let Cleanr match you.");
+        }
+      }
       const { data, error: fnError } = await supabase.functions.invoke("geocode-service-address", {
         body: { street: street.trim(), unit: unit.trim() || null, city: city.trim(), state: region.trim().toUpperCase(), zip: zip.trim() },
       });
@@ -182,8 +194,12 @@ export function StepAddress({ onNext }: StepAddressProps) {
         if (result?.error === "address_zip_mismatch") throw new Error("That address does not match the ZIP you entered.");
         throw new Error("We couldn't verify the service address right now. Please try again.");
       }
+      if ((result.zip ?? zip).trim().slice(0, 5) !== nextZip) throw new Error("That address does not match the ZIP you entered.");
       update({
-        zipcode: (result.zip ?? zip).slice(0, 5),
+        zipcode: nextZip,
+        requestedProviderId: providerId,
+        requestedProviderName: providerName,
+        ...(changed ? { date: null, time: null } : {}),
         serviceAddress: {
           street: result.street ?? street.trim(), unit: result.unit ?? unit.trim(), city: result.city ?? city.trim(), state: result.state ?? region.trim().toUpperCase(), zip: result.zip ?? zip.trim(),
           formatted: result.formatted ?? `${street.trim()}${unit.trim() ? `, ${unit.trim()}` : ""}, ${city.trim()}, ${region.trim().toUpperCase()} ${zip.trim()}`,
