@@ -1,6 +1,6 @@
 import type { BookingState } from "../booking/bookingStore";
 import { normalizeBookingSchedule } from "./bookingSchedule";
-import { getClientRef } from "./bookingApi";
+import { getClientRef, renewClientRef } from "./bookingApi";
 import { persistedServiceLabelForCreateBooking } from "./serviceCatalog";
 import { supabase } from "./supabase";
 
@@ -56,16 +56,25 @@ export async function createVerifiedBooking(state: BookingState): Promise<string
     throw new Error("Please select a valid arrival window before continuing to payment.");
   }
 
-  const clientRef = getClientRef();
+  let clientRef = getClientRef();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.id) throw new Error("Please sign in before payment so we can confirm your booking identity.");
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from("bookings")
-    .select("id")
+    .select("id,status,stripe_payment_intent_id,provider_id")
     .eq("client_ref", clientRef)
     .maybeSingle();
-  if (existing?.id) return existing.id as string;
+  if (lookupError) throw lookupError;
+  if (existing?.id) {
+    if (existing.status === "cancelled") {
+      clientRef = renewClientRef();
+    } else if (existing.status === "created" && !existing.stripe_payment_intent_id && !existing.provider_id) {
+      return existing.id as string;
+    } else {
+      throw new Error("This booking already has a payment or active visit. Check your bookings before starting another payment.");
+    }
+  }
 
   const pricingInputs = {
     service_option_key: normalizedServiceOptionKey(state.serviceType),

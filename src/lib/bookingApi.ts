@@ -88,6 +88,14 @@ export function getClientRef(): string {
   return ref;
 }
 
+/** Start a fresh attempt after a terminal cancellation. */
+export function renewClientRef(): string {
+  const ref = crypto.randomUUID();
+  localStorage.setItem(CLIENT_REF_KEY, ref);
+  localStorage.setItem(LEGACY_CLIENT_REF_KEY, ref);
+  return ref;
+}
+
 function stateToRpcParams(state: BookingState, clientRef: string) {
   const normalizedSchedule = normalizeBookingSchedule(state.date, state.time);
   if (!normalizedSchedule) {
