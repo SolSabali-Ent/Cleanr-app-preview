@@ -268,12 +268,12 @@ export default function EarningsScreen() {
           </div>
           <div>
             <p className="text-[11px]" style={{ color: CSP_TEXT_SECONDARY }}>Available</p>
-            <p className="mt-1 text-xl font-semibold">{formatUsdFromCents(payoutSummary?.available_cents ?? 0)}</p>
+            <p className="mt-1 text-xl font-semibold">{payoutSummary ? formatUsdFromCents(payoutSummary.available_cents) : "—"}</p>
             <p className="mt-1 text-[10px] leading-4" style={{ color: CSP_TEXT_SECONDARY }}>In your Stripe balance</p>
           </div>
           <div>
             <p className="text-[11px]" style={{ color: CSP_TEXT_SECONDARY }}>Processing</p>
-            <p className="mt-1 text-xl font-semibold">{formatUsdFromCents(payoutSummary?.pending_cents ?? 0)}</p>
+            <p className="mt-1 text-xl font-semibold">{payoutSummary ? formatUsdFromCents(payoutSummary.pending_cents) : "—"}</p>
             <p className="mt-1 text-[10px] leading-4" style={{ color: CSP_TEXT_SECONDARY }}>Stripe balance pending</p>
           </div>
         </div>
@@ -338,6 +338,8 @@ export default function EarningsScreen() {
         <section className="mb-7 border-y border-white/10 py-4">
           <p className="text-sm font-medium">Stripe balance unavailable</p>
           <p className="mt-1 text-xs leading-5" style={{ color: CSP_TEXT_SECONDARY }}>Your Cleanr earnings history is still shown below. Reconnect or finish payout setup if this persists.</p>
+          <a href="/csp/dashboard/application/payout-setup" className="mt-3 block rounded-xl py-3 text-center text-sm font-semibold text-white" style={{ backgroundColor: CSP_PRIMARY_BUTTON }}>Open payout setup</a>
+          <button type="button" onClick={() => void load()} className="mt-2 w-full py-3 text-sm font-medium" style={{ color: CSP_TEXT_SECONDARY }}>Retry balance</button>
         </section>
       )}
 

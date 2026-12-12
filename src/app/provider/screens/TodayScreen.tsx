@@ -199,7 +199,7 @@ export default function TodayScreen() {
               tone="provider"
               eyebrow="Provider setup"
               title="You're approved."
-              description="Cleanr is finishing the last checks before we can show you new jobs. You can already bring clients you serve into Cleanr."
+              description={displayProfile.stripe_connect_ready && displayProfile.stripe_connect_account_id?.trim() ? "Cleanr is finishing the last checks before we can show you new jobs. You can already bring clients you serve into Cleanr." : "Connect your payouts and complete the final checks before receiving new Cleanr jobs. You can already invite existing clients."}
             />
             <AppList tone="provider">
               <AppListRow
@@ -208,6 +208,7 @@ export default function TodayScreen() {
                 description="Your application and required setup are complete."
                 trailing={<span className="text-xs font-medium" style={{ color: "#8DCC64" }}>Complete</span>}
               />
+              {displayProfile.application_status === "approved" && <AppListRow tone="provider" divided title="Payout setup" description={displayProfile.stripe_connect_ready && displayProfile.stripe_connect_account_id?.trim() ? "Stripe payouts connected" : "Connect with Stripe to get paid."} onClick={() => navigate("/csp/dashboard/application/payout-setup")} />}
               <AppListRow
                 tone="provider"
                 divided
