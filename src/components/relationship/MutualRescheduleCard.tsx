@@ -95,8 +95,8 @@ export function MutualRescheduleCard({
   async function submitProposal() {
     if (!proposedLocal || busy) return;
     const proposedDate = new Date(proposedLocal);
-    if (!Number.isFinite(proposedDate.getTime()) || proposedDate.getTime() <= Date.now()) {
-      setError("Choose a future date and time.");
+    if (!Number.isFinite(proposedDate.getTime()) || proposedDate.getTime() < Date.now() + 30 * 60 * 1000 - 60000) {
+      setError("Choose a time at least 30 minutes ahead.");
       return;
     }
 
@@ -148,7 +148,8 @@ export function MutualRescheduleCard({
         setNotice("Request cancelled. The current visit time has not changed.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the reschedule request.");
+      const message = err instanceof Error ? err.message : typeof err === "object" && err && "message" in err ? String(err.message) : "Could not update the reschedule request.";
+      setError(/expired|no_longer_in_future/.test(message) ? "That suggested time has passed. Decline it or suggest another time." : message);
       await refresh().catch(() => undefined);
     } finally {
       setBusy(false);
@@ -182,7 +183,7 @@ export function MutualRescheduleCard({
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">
-                {isRequester ? "Waiting for approval" : "New time suggested"}
+                {new Date(request.proposedStart).getTime() <= Date.now() ? "Suggested time has passed" : isRequester ? "Waiting for approval" : "New time suggested"}
               </p>
               <p className="mt-1 text-sm font-semibold text-slate-900">{formatDateTime(request.proposedStart)}</p>
               {request.note ? <p className="mt-2 text-xs leading-5 text-slate-600">{request.note}</p> : null}
@@ -194,7 +195,7 @@ export function MutualRescheduleCard({
             <button type="button" disabled={busy} onClick={() => void respond("cancel")} className="mt-3 w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 disabled:opacity-50">Cancel request</button>
           ) : (
             <div className="mt-3 space-y-2">
-              <button type="button" disabled={busy} onClick={() => void respond("accept")} className="w-full rounded-xl bg-[#8DCC64] px-3 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-50">Accept new time</button>
+              <button type="button" disabled={busy || new Date(request.proposedStart).getTime() <= Date.now()} onClick={() => void respond("accept")} className="w-full rounded-xl bg-[#8DCC64] px-3 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-50">Accept new time</button>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" disabled={busy} onClick={() => void respond("decline")} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 disabled:opacity-50">Decline</button>
                 <button type="button" disabled={busy} onClick={() => { setFormOpen(true); setNotice("Suggesting another time replaces the pending suggestion."); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 disabled:opacity-50">Suggest another</button>
