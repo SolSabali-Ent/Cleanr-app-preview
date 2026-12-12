@@ -18,7 +18,10 @@ export default function PayoutSetupScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { profile, refresh } = useProfile();
-  const stripeReturnSyncStartedRef = useRef(false);
+  const refreshRef = useRef(refresh);
+  const navigateRef = useRef(navigate);
+  useEffect(() => { refreshRef.current = refresh; navigateRef.current = navigate; }, [refresh, navigate]);
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -29,31 +32,38 @@ export default function PayoutSetupScreen() {
   const active = profile?.marketplace_access === true;
 
   useEffect(() => {
-    if (!isReturn || !profile || stripeReturnSyncStartedRef.current) return;
-    stripeReturnSyncStartedRef.current = true;
+    if (!isReturn || !profile?.id) return;
     let mounted = true;
     setSyncing(true);
     setError(null);
     setMessage(null);
 
+    const timeout = window.setTimeout(() => {
+      if (!mounted) return;
+      mounted = false;
+      setSyncing(false);
+      setError("Payout status check timed out. Please retry.");
+    }, 30000);
     syncStripeConnectStatus()
       .then(async (res) => {
         if (!mounted) return;
-        await refresh();
+        await refreshRef.current();
         if (!mounted) return;
         if (!res.ready) setMessage("Stripe is still checking your payout details.");
-        navigate("/csp/dashboard/application/payout-setup", { replace: true });
+        setSyncing(false);
+        navigateRef.current("/csp/dashboard/application/payout-setup", { replace: true });
       })
       .catch((e) => {
         if (!mounted) return;
         setError(e?.message ?? "Could not check payout status.");
       })
       .finally(() => {
+        window.clearTimeout(timeout);
         if (mounted) setSyncing(false);
       });
 
-    return () => { mounted = false; };
-  }, [isReturn, profile?.id, refresh, navigate]);
+    return () => { mounted = false; window.clearTimeout(timeout); };
+  }, [isReturn, profile?.id, retry]);
 
   async function handleConnect() {
     setLoading(true);
@@ -108,6 +118,7 @@ export default function PayoutSetupScreen() {
           >
             {loading ? "Opening Stripe…" : syncing ? "Checking status…" : "Connect with Stripe"}
           </button>
+          {isReturn && !syncing && !loading && <button type="button" onClick={() => setRetry(n => n + 1)} className="mt-3 w-full py-3 text-sm font-medium" style={{ color: CSP_TEXT_SECONDARY }}>Retry status check</button>}
           <details className="mt-4 border-t border-white/10 pt-4">
             <summary className="cursor-pointer text-xs font-semibold" style={{ color: CSP_TEXT_SECONDARY }}>How payout setup works</summary>
             <p className="mt-2 text-xs leading-5" style={{ color: CSP_TEXT_SECONDARY }}>Stripe checks the bank and identity details needed to pay you. Finishing Stripe does not by itself approve you for new Cleanr jobs.</p>
