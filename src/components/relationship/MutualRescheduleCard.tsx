@@ -158,7 +158,7 @@ export function MutualRescheduleCard({
   if (isOfflinePreviewMode || !isParticipant || !canReschedule) return null;
 
   return (
-    <section className={embedded ? "text-slate-900" : "mb-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-md"}>
+    <section className={embedded ? "min-w-0 text-slate-900" : "min-w-0 mb-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-md"}>
       <div className="flex items-start gap-3">
         <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-[#8DCC64]" />
         <div className="min-w-0 flex-1">
@@ -209,14 +209,14 @@ export function MutualRescheduleCard({
       ) : null}
 
       {formOpen ? (
-        <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
-          <label className="block">
+        <div className="mt-4 min-w-0 space-y-3">
+          <label className="block min-w-0">
             <span className="mb-1 block text-xs font-medium text-slate-600">New date & time</span>
-            <input type="datetime-local" min={toLocalInputMin()} value={proposedLocal} onChange={(event) => setProposedLocal(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900" />
+            <input type="datetime-local" min={toLocalInputMin()} value={proposedLocal} onChange={(event) => setProposedLocal(event.target.value)} className="block box-border min-h-12 w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-900 [color-scheme:light] [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left" />
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-slate-600">Note (optional)</span>
-            <textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} placeholder="Add context if it helps" className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900" />
+            <textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} placeholder="Add context if it helps" className="block box-border w-full min-w-0 max-w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-900" />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { setFormOpen(false); setProposedLocal(""); setNote(""); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800">Never mind</button>
