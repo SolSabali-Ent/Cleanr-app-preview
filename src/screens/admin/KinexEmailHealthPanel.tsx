@@ -25,6 +25,8 @@ const labels: Record<string, string> = {
   "email.failed": "Delivery failed",
   delivery_failed: "Delivery failed",
   delivery_confirmation_missing: "Delivery confirmation missing",
+  state_ineligible: "Milestone no longer eligible",
+  state_verification_unavailable: "Current-state verification unavailable",
   operator_review: "Operator review",
 };
 const formatDate = (value: string) => {
