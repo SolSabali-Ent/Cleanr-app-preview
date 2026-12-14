@@ -1,3 +1,4 @@
+import { OptionalEmailPreferences } from "@/components/profile/OptionalEmailPreferences";
 import { useEffect, useState } from "react";
 import { Camera, CreditCard, HelpCircle, LogOut, MapPin, Pencil, Share2, Zap } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -182,6 +183,7 @@ export function CustomerProfile() {
       )}
 
       <CustomerHouseholdMemoryCard />
+      {profile?.id && session?.user.id === profile.id ? <OptionalEmailPreferences key={profile.id} profileId={profile.id} role="customer" /> : null}
 
       <section className="provider-card p-1 mb-3">
         <button type="button" onClick={() => navigate(route("/app/payments"))} className={actionRowClass}><div className="flex items-center gap-3"><CreditCard className="w-4 h-4 text-[#8DCC64]" /><div><p className="text-sm">Payment methods</p><p className="text-xs text-[#667085]">Saved cards and your default payment</p></div></div></button>

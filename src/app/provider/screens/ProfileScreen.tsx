@@ -1,3 +1,4 @@
+import { OptionalEmailPreferences } from "@/components/profile/OptionalEmailPreferences";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
@@ -323,6 +324,8 @@ export default function ProfileScreen() {
         <p className="mt-1 text-xs" style={{ color: CSP_TEXT_SECONDARY }}>Optional roles and ways you may contribute over time.</p>
         <div className="mt-4"><ContinuumParticipationCard /></div>
       </details>
+
+      <OptionalEmailPreferences key={currentProfile.id} profileId={currentProfile.id} role="csp" />
 
       <button type="button" onClick={() => void handleSignOut()} className="w-full py-3 text-sm font-medium" style={{ color: CSP_TEXT_SECONDARY }}>Sign out</button>
 
