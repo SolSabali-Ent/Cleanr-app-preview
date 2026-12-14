@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { KinexDrainAuditCard } from "./KinexDrainAuditCard";
+import { KinexEmailHealthPanel } from "./KinexEmailHealthPanel";
 import { AdminDisputePanel } from "./AdminDisputePanel";
 import { AdminIncidentPanel } from "./AdminIncidentPanel";
 import {
@@ -146,6 +147,7 @@ export function KinexHandoffPanel() {
     <div className="space-y-6">
       <AdminDisputePanel />
       <AdminIncidentPanel />
+      <KinexEmailHealthPanel />
 
       <section>
         <AdminSectionHeader
