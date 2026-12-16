@@ -61,6 +61,7 @@ const navGroups: NavGroup[] = [
       { to: "/admin/providers", label: "Applications", icon: UserRoundCheck },
       { to: "/admin/csp-directory", label: "CSP directory", icon: UsersRound },
       { to: "/admin/access", label: "Admin access", icon: KeyRound },
+      { to: "/admin/accounts", label: "Account lifecycle", icon: UsersRound },
     ],
   },
   {

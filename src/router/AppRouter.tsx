@@ -50,6 +50,7 @@ import CSPLogin from "../app/provider/screens/CSPLogin";
 import CSPSignup from "../app/provider/screens/CSPSignup";
 import GeoHarness from "../screens/admin/GeoHarness";
 import { AdminAccess } from "../screens/admin/AdminAccess";
+import { AdminAccountLifecycle } from "../screens/admin/AdminAccountLifecycle";
 import { AdminAffiliateCashouts } from "../screens/admin/AdminAffiliateCashouts";
 import { AdminCircles } from "../screens/admin/AdminCircles";
 import { AdminCollectiveDemand } from "../screens/admin/AdminCollectiveDemand";
@@ -238,6 +239,7 @@ export function AppRouter() {
             <Route path="providers" element={<ProviderApplications />} />
             <Route path="csp-directory" element={<AdminCspDirectory />} />
             <Route path="access" element={<AdminAccess />} />
+            <Route path="accounts" element={<AdminAccountLifecycle />} />
             <Route path="geo" element={<GeoHarness />} />
             <Route path="booking/:bookingId/messages" element={<AdminBookingMessagesScreen />} />
             <Route path="message-safety" element={<AdminMessageSafety />} />
