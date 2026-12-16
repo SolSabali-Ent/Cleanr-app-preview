@@ -115,9 +115,13 @@ export function AdminAccountLifecycle() {
             <AdminSecondaryButton disabled={saving || nextClass===classification.classification || reason.trim().length<5} onClick={()=>void saveClassification()}>{saving?"Saving…":"Save classification"}</AdminSecondaryButton>
           </section>}
           <div className="mt-4 divide-y divide-slate-200">
-            {counts.length===0?<p className="text-sm text-slate-500">{error?"Report unavailable. Refresh and select the account again.":"Inspecting…"}</p>:counts.map(c=><div key={c.label} className="flex justify-between gap-3 py-3 text-sm"><div><p>{c.label}</p><p className="text-xs capitalize text-slate-500">{c.category}</p></div><AdminStatus tone={c.count>0?(c.category==="blocker"||c.category==="protected"?"danger":"warning"):"neutral"}>{c.count}</AdminStatus></div>)}
+            {counts.length===0?<p className="text-sm text-slate-500">{error?"Report unavailable. Refresh and select the account again.":"Inspecting…"}</p>:counts.map(c=><div key={c.label} className="flex justify-between gap-3 py-3 text-sm"><div><p>{c.label}</p><p className="text-xs capitalize text-slate-500">{c.category}</p></div><AdminStatus tone={c.category==="access"?"info":c.count>0?(c.category==="blocker"||c.category==="protected"?"danger":"warning"):"neutral"}>{c.count}</AdminStatus></div>)}
           </div>
-          <p className="mt-5 text-sm text-slate-600">Suspension, archival and permanent deletion will require a separately implemented server-side lifecycle workflow, including session revocation, retention review and audit evidence.</p>
+          <section className="mt-5 space-y-2 rounded-lg border border-slate-200 p-3">
+            <h3 className="text-sm font-semibold">Suspension readiness</h3>
+            <p className="text-xs leading-5 text-slate-600">The access rows above distinguish a sign-in ban from CSP marketplace access. Neither alone proves that existing sessions, bookings, payment obligations or communication eligibility are resolved.</p>
+            <AdminNotice tone="warning">Full suspension and restoration are not yet available. Review outstanding service commitments and earned payouts before changing access. Existing marketplace controls are managed in Operations.</AdminNotice>
+          </section>
         </>}
       </AdminPanel>
     </div>
