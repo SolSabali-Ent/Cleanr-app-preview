@@ -4,6 +4,8 @@ import { useSession } from "@/lib/useSession";
 import { buildServicePracticeSnapshot } from "@/domain/servicePractice";
 import {
   isLateCancellationCompensation,
+  hasCurrentPayoutApproval,
+  isProviderHeldEarning,
   isProviderPaidEarning,
   isProviderPendingEarning,
   listProviderEarningsBookings,
@@ -88,7 +90,13 @@ function feePolicyCopy(row: ProviderEarningsBookingRow): string | null {
   return `${rate} Cleanr fee`;
 }
 
-function payoutStatus(row: ProviderEarningsBookingRow, variant: "pending" | "released") {
+function payoutStatus(row: ProviderEarningsBookingRow, variant: "pending" | "held" | "released") {
+  if (variant === "held") {
+    if (row.payout_hold_reason === "legacy_sandbox_stripe_account_cutover") {
+      return { chip: "Prior sandbox", detail: "Historical test earning from the previous Stripe sandbox. Not available for payout." };
+    }
+    return { chip: "On hold", detail: "This earning is on hold and cannot be released until the hold is resolved." };
+  }
   if (variant === "released") {
     return {
       chip: "Released",
@@ -98,15 +106,15 @@ function payoutStatus(row: ProviderEarningsBookingRow, variant: "pending" | "rel
     };
   }
   if (isLateCancellationCompensation(row)) {
-    if (row.payout_approved_at) return { chip: "Approved", detail: "Compensation is approved and waiting to be released." };
+    if (hasCurrentPayoutApproval(row)) return { chip: "Approved", detail: "Compensation is approved and waiting to be released." };
     return { chip: "Pending", detail: "Late-cancellation compensation is waiting on payout approval." };
   }
   if (row.status === "completed_by_provider") return { chip: "Waiting on customer", detail: "Service is complete. Customer confirmation is the next payout milestone." };
-  if (row.payout_approved_at) return { chip: "Approved", detail: "Payout is approved and waiting to be released." };
+  if (hasCurrentPayoutApproval(row)) return { chip: "Approved", detail: "Payout is approved and waiting to be released." };
   return { chip: "Pending", detail: "Service is confirmed and waiting on payout approval." };
 }
 
-function EarningsRow({ row, variant }: { row: ProviderEarningsBookingRow; variant: "pending" | "released" }) {
+function EarningsRow({ row, variant }: { row: ProviderEarningsBookingRow; variant: "pending" | "held" | "released" }) {
   const cents = providerEarningCentsFromRow(row);
   const payout = payoutStatus(row, variant);
   const feeCopy = feePolicyCopy(row);
@@ -195,13 +203,15 @@ export default function EarningsScreen() {
     void load();
   }, [sessionLoading, load]);
 
-  const { pending, released } = useMemo(() => ({
+  const { pending, held, released } = useMemo(() => ({
     pending: rows.filter(isProviderPendingEarning),
+    held: rows.filter(isProviderHeldEarning),
     released: rows.filter(isProviderPaidEarning),
   }), [rows]);
 
   const practice = useMemo(() => buildServicePracticeSnapshot(rows.map((row) => ({ status: row.status, customerId: row.customer_id, scheduledStart: row.scheduled_start }))), [rows]);
   const pendingTotalCents = useMemo(() => pending.reduce((sum, row) => sum + providerEarningCentsFromRow(row), 0), [pending]);
+  const heldTotalCents = useMemo(() => held.reduce((sum, row) => sum + providerEarningCentsFromRow(row), 0), [held]);
   const releasedTotalCents = useMemo(() => released.reduce((sum, row) => sum + providerEarningCentsFromRow(row), 0), [released]);
 
   async function changeSchedule(interval: "daily" | "weekly" | "manual") {
@@ -277,6 +287,11 @@ export default function EarningsScreen() {
             <p className="mt-1 text-[10px] leading-4" style={{ color: CSP_TEXT_SECONDARY }}>Stripe balance pending</p>
           </div>
         </div>
+        {held.length > 0 ? (
+          <p className="mt-4 border-t border-white/10 pt-3 text-xs" style={{ color: CSP_TEXT_SECONDARY }}>
+            {formatUsdFromCents(heldTotalCents)} on hold · excluded from pending earnings
+          </p>
+        ) : null}
       </section>
 
       {payoutSummary ? (
@@ -376,6 +391,16 @@ export default function EarningsScreen() {
           </div>
         )}
       </section>
+
+      {held.length > 0 ? (
+        <section style={{ marginBottom: CSP_SECTION_GAP }}>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: CSP_TEXT_SECONDARY }}>Earnings on hold</h2>
+          <p className="mb-2 text-xs leading-5" style={{ color: CSP_TEXT_SECONDARY }}>These earnings are not included in pending or available balances.</p>
+          <div className="rounded-2xl border px-4" style={{ backgroundColor: CSP_SURFACE, borderColor: "rgba(248,250,252,.08)" }}>
+            {held.map((row) => <EarningsRow key={row.id} row={row} variant="held" />)}
+          </div>
+        </section>
+      ) : null}
 
       <section style={{ marginBottom: CSP_SECTION_GAP }}>
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: CSP_TEXT_SECONDARY }}>Released earnings</h2>

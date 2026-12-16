@@ -18,6 +18,8 @@ export type ProviderEarningsBookingRow = {
   cancellation_provider_compensation_cents: number;
   cancellation_platform_retained_cents: number;
   payout_approved_at: string | null;
+  payout_hold_reason: string | null;
+  payout_hold_cleared_at: string | null;
   payout_released: boolean;
   payout_released_at: string | null;
   payout_reversed_at: string | null;
@@ -30,7 +32,7 @@ export type ProviderEarningsBookingRow = {
 };
 
 const PROVIDER_EARNINGS_SELECT =
-  "id,status,service_type,scheduled_start,scheduled_end,price_cents,platform_fee_cents,platform_fee_policy,platform_fee_rate_applied,platform_fee_basis_cents,priority_surcharge_cents,service_priority,priority_surcharge_rate,cancellation_fee_cents,cancellation_provider_compensation_cents,cancellation_platform_retained_cents,payout_approved_at,payout_released,payout_released_at,payout_reversed_at,stripe_transfer_id,customer_id,address,updated_at,created_at,zip_code";
+  "id,status,service_type,scheduled_start,scheduled_end,price_cents,platform_fee_cents,platform_fee_policy,platform_fee_rate_applied,platform_fee_basis_cents,priority_surcharge_cents,service_priority,priority_surcharge_rate,cancellation_fee_cents,cancellation_provider_compensation_cents,cancellation_platform_retained_cents,payout_approved_at,payout_hold_reason,payout_hold_cleared_at,payout_released,payout_released_at,payout_reversed_at,stripe_transfer_id,customer_id,address,updated_at,created_at,zip_code";
 
 function toInt(v: unknown, fallback = 0): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -70,6 +72,8 @@ function rowToProviderEarningsBooking(row: Record<string, unknown>): ProviderEar
     cancellation_provider_compensation_cents: toInt(row.cancellation_provider_compensation_cents),
     cancellation_platform_retained_cents: toInt(row.cancellation_platform_retained_cents),
     payout_approved_at: (row.payout_approved_at as string | null) ?? null,
+    payout_hold_reason: (row.payout_hold_reason as string | null) ?? null,
+    payout_hold_cleared_at: (row.payout_hold_cleared_at as string | null) ?? null,
     payout_released: row.payout_released === true,
     payout_released_at: (row.payout_released_at as string | null) ?? null,
     payout_reversed_at: (row.payout_reversed_at as string | null) ?? null,
@@ -107,10 +111,23 @@ export function providerEarningCentsFromRow(row: ProviderEarningsBookingRow): nu
   return row.price_cents - (row.platform_fee_cents ?? 0);
 }
 
+function isUnreleasedEarning(row: ProviderEarningsBookingRow): boolean {
+  if (row.payout_released === true) return false;
+  return isLateCancellationCompensation(row) || ["completed_by_provider", "confirmed", "completed"].includes(row.status);
+}
+
+export function isProviderHeldEarning(row: ProviderEarningsBookingRow): boolean {
+  return isUnreleasedEarning(row) && Boolean(row.payout_hold_reason);
+}
+
 export function isProviderPendingEarning(row: ProviderEarningsBookingRow): boolean {
-  if (isLateCancellationCompensation(row)) return row.payout_released !== true;
-  if (!["completed_by_provider", "confirmed", "completed"].includes(row.status)) return false;
-  return row.payout_released !== true;
+  return isUnreleasedEarning(row) && !row.payout_hold_reason;
+}
+
+export function hasCurrentPayoutApproval(row: ProviderEarningsBookingRow): boolean {
+  if (!row.payout_approved_at || row.payout_hold_reason) return false;
+  if (!row.payout_hold_cleared_at) return true;
+  return Date.parse(row.payout_approved_at) >= Date.parse(row.payout_hold_cleared_at);
 }
 
 export function isProviderPaidEarning(row: ProviderEarningsBookingRow): boolean {
