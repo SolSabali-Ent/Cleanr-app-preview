@@ -5,6 +5,7 @@ import { AdminPage, AdminPageHeader, AdminPanel, AdminNotice, AdminSearchField, 
 type Account = { user_id: string; email: string | null; full_name: string | null; primary_role: string | null; has_admin_authority: boolean };
 type Classification = { classification: string; version: string; reason: string | null; changed_at: string | null };
 const classifications = ["unclassified", "internal_test", "operational", "mixed_use"];
+type WorkHold = { held: boolean; version: string; reason: string | null; changed_at: string | null };
 type Count = { label: string; category: string; count: number };
 export function AdminAccountLifecycle() {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -18,6 +19,8 @@ export function AdminAccountLifecycle() {
   const [nextClass, setNextClass] = useState("unclassified");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [workHold, setWorkHold] = useState<WorkHold | null>(null);
+  const [holdReason, setHoldReason] = useState("");
   useEffect(() => {
     let active = true;
     async function loadAccounts() {
@@ -49,6 +52,12 @@ export function AdminAccountLifecycle() {
         const current=(classificationResult.data as Classification[] | null)?.[0];
         if (!current) {setError("Classification unavailable.");return;}
         setClassification(current);setNextClass(current.classification);
+        if (selected?.primary_role==="csp" && !selected.has_admin_authority) {
+          const holdResult=await supabase.rpc("admin_get_provider_work_hold",{p_provider_id:userId});
+          if (!active) return;
+          if (holdResult.error) {setError(holdResult.error.message);return;}
+          setWorkHold((holdResult.data as WorkHold[] | null)?.[0] ?? null);
+        }
       } catch {
         if (active) setError("Dependency report unavailable.");
       }
@@ -67,9 +76,22 @@ export function AdminAccountLifecycle() {
       setClassification(current);setNextClass(current.classification);setReason("");
     } catch {setError("Unable to save classification. Refresh before retrying.");} finally {setSaving(false);}
   }
+  async function saveWorkHold() {
+    if (!selected || selected.has_admin_authority || selected.primary_role!=="csp" || !workHold || saving || holdReason.trim().length<5) return;
+    const held=!workHold.held;
+    if (!window.confirm(held?"Block new CSP work? Existing commitments must be resolved first. This does not suspend sign-in or change earned payouts.":"Remove this new-work hold? Existing marketplace and provider eligibility rules still apply.")) return;
+    setSaving(true);setError(null);
+    try {
+      const {data,error}=await supabase.rpc("admin_set_provider_work_hold",{p_provider_id:selected.user_id,p_held:held,p_reason:holdReason.trim(),p_expected_version:workHold.version});
+      if(error){setError(error.message);return;}
+      const current=(data as WorkHold[] | null)?.[0];
+      if(!current){setError("Work hold result unavailable. Refresh.");return;}
+      setWorkHold(current);setHoldReason("");
+    } catch {setError("Unable to update work hold. Refresh before retrying.");} finally {setSaving(false);}
+  }
   function refresh() {
     if(saving)return;
-    setClassification(null);setReason("");
+    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");
     setLoading(true);
     setError(null);
     setAccounts([]);
@@ -79,7 +101,7 @@ export function AdminAccountLifecycle() {
   }
   function selectAccount(account: Account) {
     if (saving || selected?.user_id===account.user_id) return;
-    setClassification(null);setReason("");
+    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");
     setCounts([]);
     setError(null);
     setSelected(account);
@@ -117,6 +139,14 @@ export function AdminAccountLifecycle() {
           <div className="mt-4 divide-y divide-slate-200">
             {counts.length===0?<p className="text-sm text-slate-500">{error?"Report unavailable. Refresh and select the account again.":"Inspecting…"}</p>:counts.map(c=><div key={c.label} className="flex justify-between gap-3 py-3 text-sm"><div><p>{c.label}</p><p className="text-xs capitalize text-slate-500">{c.category}</p></div><AdminStatus tone={c.category==="access"?"info":c.count>0?(c.category==="blocker"||c.category==="protected"?"danger":"warning"):"neutral"}>{c.count}</AdminStatus></div>)}
           </div>
+          {workHold && !selected.has_admin_authority && <section className="mt-5 space-y-2 rounded-lg border border-slate-200 p-3">
+            <h3 className="text-sm font-semibold">CSP new-work hold</h3>
+            <AdminStatus tone={workHold.held?"warning":"neutral"}>{workHold.held?"New work held":"No administrator work hold"}</AdminStatus>
+            <p className="text-xs leading-5 text-slate-600">Blocks new assignments in marketplace and relationship lanes. Existing sign-in, payout and fulfillment rules remain unchanged. Resolve open commitments before placing a hold.</p>
+            {workHold.reason && <p className="text-xs text-slate-500">Last reason: {workHold.reason}</p>}
+            <label className="block text-xs">Reason (no personal details)<input className="mt-1 block w-full rounded border border-slate-300 p-2" value={holdReason} maxLength={300} disabled={saving} onChange={e=>setHoldReason(e.target.value)}/></label>
+            <AdminSecondaryButton disabled={saving || holdReason.trim().length<5} onClick={()=>void saveWorkHold()}>{saving?"Saving…":workHold.held?"Remove new-work hold":"Place new-work hold"}</AdminSecondaryButton>
+          </section>}
           <section className="mt-5 space-y-2 rounded-lg border border-slate-200 p-3">
             <h3 className="text-sm font-semibold">Suspension readiness</h3>
             <p className="text-xs leading-5 text-slate-600">The access rows above distinguish a sign-in ban from CSP marketplace access. Neither alone proves that existing sessions, bookings, payment obligations or communication eligibility are resolved.</p>
