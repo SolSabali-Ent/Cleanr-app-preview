@@ -6,6 +6,7 @@ type Account = { user_id: string; email: string | null; full_name: string | null
 type Classification = { classification: string; version: string; reason: string | null; changed_at: string | null };
 const classifications = ["unclassified", "internal_test", "operational", "mixed_use"];
 type WorkHold = { held: boolean; version: string; reason: string | null; changed_at: string | null };
+type ApplicationAccess = { suspended: boolean; version: string; reason: string | null; changed_at: string | null; gate_configured: boolean };
 type Count = { label: string; category: string; count: number };
 export function AdminAccountLifecycle() {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -21,6 +22,8 @@ export function AdminAccountLifecycle() {
   const [saving, setSaving] = useState(false);
   const [workHold, setWorkHold] = useState<WorkHold | null>(null);
   const [holdReason, setHoldReason] = useState("");
+  const [applicationAccess, setApplicationAccess] = useState<ApplicationAccess | null>(null);
+  const [accessReason, setAccessReason] = useState("");
   useEffect(() => {
     let active = true;
     async function loadAccounts() {
@@ -52,6 +55,14 @@ export function AdminAccountLifecycle() {
         const current=(classificationResult.data as Classification[] | null)?.[0];
         if (!current) {setError("Classification unavailable.");return;}
         setClassification(current);setNextClass(current.classification);
+        if (selected && !selected.has_admin_authority && (selected.primary_role==="customer" || selected.primary_role==="csp")) {
+          const accessResult=await supabase.rpc("admin_get_application_access",{p_user_id:userId});
+          if (!active) return;
+          if (accessResult.error) {setError(accessResult.error.message);return;}
+          const access=(accessResult.data as ApplicationAccess[] | null)?.[0];
+          if (!access) {setError("Application access status unavailable.");return;}
+          setApplicationAccess(access);
+        }
         if (selected?.primary_role==="csp" && !selected.has_admin_authority) {
           const holdResult=await supabase.rpc("admin_get_provider_work_hold",{p_provider_id:userId});
           if (!active) return;
@@ -89,9 +100,33 @@ export function AdminAccountLifecycle() {
       setWorkHold(current);setHoldReason("");
     } catch {setError("Unable to update work hold. Refresh before retrying.");} finally {setSaving(false);}
   }
+  const hasCommitmentReview=counts.some(c=>c.count>0 && (c.category==="review" || c.category==="retention") && c.label!=="Authentication sessions");
+  const marketplaceDisabled=counts.some(c=>c.label==="CSP marketplace access enabled" && c.count===0);
+  const noNativeBan=counts.some(c=>c.label==="Auth sign-in ban currently set" && c.count===0);
+  const suspensionBlockers: string[]=[];
+  if (!applicationAccess?.gate_configured) suspensionBlockers.push("Centralized Data API gate is not configured.");
+  if (classification?.classification!=="internal_test") suspensionBlockers.push("Classify this account as internal test first.");
+  if (counts.length<20 || hasCommitmentReview) suspensionBlockers.push("Complete dependency inspection and resolve outstanding commitments.");
+  if (!noNativeBan) suspensionBlockers.push("Review native Auth ban status separately.");
+  if (selected?.primary_role==="csp" && (!marketplaceDisabled || workHold?.held!==true)) suspensionBlockers.push("Disable marketplace access and place a separate CSP new-work hold first.");
+  async function saveApplicationAccess() {
+    if (!selected || selected.has_admin_authority || !["customer","csp"].includes(selected.primary_role??"") || !applicationAccess || saving || accessReason.trim().length<5) return;
+    const suspended=!applicationAccess.suspended;
+    if (suspended && suspensionBlockers.length) return;
+    const target=selected.full_name || selected.email || selected.user_id;
+    if (!window.confirm(suspended?`Suspend guarded Cleanr application access for ${target}? This is not a native Auth ban or token revocation.`:`Restore Cleanr application access for ${target}? A fresh sign-in is required. Marketplace access and the separate CSP work hold will not change.`)) return;
+    setSaving(true);setError(null);
+    try {
+      const {data,error}=await supabase.rpc("admin_set_application_access",{p_user_id:selected.user_id,p_suspended:suspended,p_reason:accessReason.trim(),p_expected_version:applicationAccess.version});
+      if(error){setError(error.message);return;}
+      const current=(data as ApplicationAccess[] | null)?.[0];
+      if(!current){setError("Access result unavailable. Refresh before retrying.");return;}
+      setApplicationAccess(current);setAccessReason("");
+    } catch {setError("Unable to update application access. Refresh before retrying.");} finally {setSaving(false);}
+  }
   function refresh() {
     if(saving)return;
-    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");
+    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");setApplicationAccess(null);setAccessReason("");
     setLoading(true);
     setError(null);
     setAccounts([]);
@@ -101,7 +136,7 @@ export function AdminAccountLifecycle() {
   }
   function selectAccount(account: Account) {
     if (saving || selected?.user_id===account.user_id) return;
-    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");
+    setClassification(null);setReason("");setWorkHold(null);setHoldReason("");setApplicationAccess(null);setAccessReason("");
     setCounts([]);
     setError(null);
     setSelected(account);
@@ -147,10 +182,20 @@ export function AdminAccountLifecycle() {
             <label className="block text-xs">Reason (no personal details)<input className="mt-1 block w-full rounded border border-slate-300 p-2" value={holdReason} maxLength={300} disabled={saving} onChange={e=>setHoldReason(e.target.value)}/></label>
             <AdminSecondaryButton disabled={saving || holdReason.trim().length<5} onClick={()=>void saveWorkHold()}>{saving?"Saving…":workHold.held?"Remove new-work hold":"Place new-work hold"}</AdminSecondaryButton>
           </section>}
+          {applicationAccess && !selected.has_admin_authority && <section className="mt-5 space-y-2 rounded-lg border border-slate-200 p-3">
+            <h3 className="text-sm font-semibold">Pilot application access</h3>
+            <AdminStatus tone={applicationAccess.suspended?"warning":"neutral"}>{applicationAccess.suspended?"Application access suspended":"Not suspended by Cleanr"}</AdminStatus>
+            <p className="text-xs leading-5 text-slate-600">Applies to explicitly classified internal test accounts. Restricts guarded Cleanr operations and new CSP assignments; does not ban native Auth sign-in, revoke tokens or change earned payouts. Restoration requires a fresh sign-in and does not remove separate work holds.</p>
+            {applicationAccess.reason && <p className="text-xs text-slate-500">Last reason: {applicationAccess.reason}</p>}
+            {applicationAccess.changed_at && <p className="text-xs text-slate-500">Last changed: {new Date(applicationAccess.changed_at).toLocaleString()}</p>}
+            {!applicationAccess.suspended && suspensionBlockers.length>0 && <AdminNotice tone="warning"><ul className="list-disc space-y-1 pl-4">{suspensionBlockers.map(item=><li key={item}>{item}</li>)}</ul></AdminNotice>}
+            <label className="block text-xs">Reason (no personal details)<input className="mt-1 block w-full rounded border border-slate-300 p-2" value={accessReason} maxLength={300} disabled={saving} onChange={e=>setAccessReason(e.target.value)}/></label>
+            <AdminSecondaryButton disabled={saving || accessReason.trim().length<5 || (!applicationAccess.suspended && suspensionBlockers.length>0)} onClick={()=>void saveApplicationAccess()}>{saving?"Saving…":applicationAccess.suspended?"Restore application access":"Suspend application access"}</AdminSecondaryButton>
+          </section>}
           <section className="mt-5 space-y-2 rounded-lg border border-slate-200 p-3">
             <h3 className="text-sm font-semibold">Suspension readiness</h3>
             <p className="text-xs leading-5 text-slate-600">The access rows above distinguish a sign-in ban from CSP marketplace access. Neither alone proves that existing sessions, bookings, payment obligations or communication eligibility are resolved.</p>
-            <AdminNotice tone="warning">Full suspension and restoration are not yet available. Review outstanding service commitments and earned payouts before changing access. Existing marketplace controls are managed in Operations.</AdminNotice>
+            <AdminNotice tone="warning">Pilot application access controls are separate from native Auth suspension, which is not yet available. Review outstanding commitments and earned payouts. Existing marketplace controls are managed in Operations.</AdminNotice>
           </section>
         </>}
       </AdminPanel>
