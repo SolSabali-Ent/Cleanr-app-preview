@@ -20,7 +20,7 @@ export function StepHomeDetails({ onNext }: StepHomeDetailsProps) {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!bedrooms || !bathrooms) return;
+    if (!bedrooms || !bathrooms || !sqft) return;
 
     updateHomeDetails({
       bedrooms,

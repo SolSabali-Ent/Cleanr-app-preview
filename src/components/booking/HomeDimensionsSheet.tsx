@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import BottomSheet, { type Snap } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
-import { PressableRow } from "../ui/PressableRow";
 
 type DimensionsValue = {
   bedrooms: string;
@@ -60,19 +59,6 @@ const OPTIONS: Record<FieldKey, { value: string; label: string }[]> = {
   sqft: SQFT_OPTIONS,
 };
 
-function labelFor(field: FieldKey, value: string): string {
-  const found = OPTIONS[field].find((option) => option.value === value);
-  return found?.label ?? "Select";
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden>
-      <path d="M5 10.5L8.3 13.8L15 7.2" stroke="#8DCC64" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export default function HomeDimensionsSheet({
   open,
   onClose,
@@ -81,14 +67,13 @@ export default function HomeDimensionsSheet({
 }: HomeDimensionsSheetProps) {
   const [snap, setSnap] = useState<Snap>("medium");
   const [draft, setDraft] = useState<DimensionsValue>(value);
-  const [activeField, setActiveField] = useState<FieldKey | null>(null);
+  const { bedrooms, bathrooms, sqft } = value;
 
   useEffect(() => {
     if (!open) return;
-    setDraft(value);
+    setDraft({ bedrooms, bathrooms, sqft });
     setSnap("medium");
-    setActiveField(null);
-  }, [open, value]);
+  }, [open, bedrooms, bathrooms, sqft]);
 
   const hasAllValues = useMemo(
     () => Boolean(draft.bedrooms && draft.bathrooms && draft.sqft),
@@ -96,7 +81,7 @@ export default function HomeDimensionsSheet({
   );
 
   const estimatedStart = useMemo(() => {
-    const bd = Number.parseFloat(draft.bedrooms) || 1;
+    const bd = Number.parseFloat(draft.bedrooms || "1");
     const ba = Number.parseFloat(draft.bathrooms) || 1;
     const sqftBase =
       draft.sqft === "<500"
@@ -114,19 +99,8 @@ export default function HomeDimensionsSheet({
     return Number.isFinite(estimate) ? estimate : 99;
   }, [draft.bedrooms, draft.bathrooms, draft.sqft]);
 
-  const toggleField = (field: FieldKey) => {
-    const next = activeField === field ? null : field;
-    setActiveField(next);
-    setSnap(next ? "large" : "medium");
-  };
-
-  const selectOption = (field: FieldKey, selectedValue: string) => {
-    setDraft((previous) => ({ ...previous, [field]: selectedValue }));
-    setActiveField(null);
-    setSnap("medium");
-  };
-
   const apply = () => {
+    if (!hasAllValues) return;
     onApply(draft);
     onClose();
   };
@@ -140,40 +114,22 @@ export default function HomeDimensionsSheet({
       title="Home Dimensions"
       subtitle="Select the size of your space to generate accurate quotes."
     >
-      <div className="space-y-1">
+      <div className="space-y-3">
         {(["bedrooms", "bathrooms", "sqft"] as FieldKey[]).map((field) => (
-          <div key={field}>
-            <PressableRow
-              onClick={() => toggleField(field)}
-              label={(
-                <span className="dimension-label">
-                  {field === "bedrooms" ? "Bedrooms" : field === "bathrooms" ? "Bathrooms" : "Square footage"}
-                </span>
-              )}
-              rightContent={<span className="dimension-value">{labelFor(field, draft[field])}</span>}
-              showChevron
-              className={activeField === field ? "bg-[#F8FAFC]" : ""}
-            />
-
-            {activeField === field ? (
-              <div className="dropdown-panel">
-                {OPTIONS[field].map((option) => {
-                  const selected = draft[field] === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`dropdown-option ${selected ? "selected" : ""}`}
-                      onClick={() => selectOption(field, option.value)}
-                    >
-                      <span>{option.label}</span>
-                      {selected ? <CheckIcon /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
+          <label key={field} className="flex min-h-[56px] items-center justify-between gap-3 rounded-xl border border-slate-200 px-4">
+            <span className="dimension-label">{field === "bedrooms" ? "Bedrooms" : field === "bathrooms" ? "Bathrooms" : "Square footage"}</span>
+            <select
+              className="min-h-[48px] max-w-[58%] bg-transparent text-right text-base font-semibold text-slate-900 focus-visible:outline-blue-600"
+              value={draft[field]}
+              onChange={(event) => {
+                const selectedValue = event.currentTarget.value;
+                setDraft(previous => ({ ...previous, [field]: selectedValue }));
+              }}
+            >
+              <option value="" disabled>Select</option>
+              {OPTIONS[field].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
         ))}
       </div>
 
@@ -181,7 +137,7 @@ export default function HomeDimensionsSheet({
         Estimated starting at ${hasAllValues ? estimatedStart : "—"}
       </div>
 
-      <Button type="button" onClick={apply} variant="primaryBlue" size="lg" fullWidth>
+      <Button type="button" onClick={apply} disabled={!hasAllValues} variant="primaryBlue" size="lg" fullWidth>
         Apply
       </Button>
     </BottomSheet>

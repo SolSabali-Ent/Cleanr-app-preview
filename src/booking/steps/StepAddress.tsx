@@ -63,6 +63,7 @@ export function StepAddress({ onNext }: StepAddressProps) {
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [autocompleteConfigured, setAutocompleteConfigured] = useState(true);
+  const [suggestionStatus, setSuggestionStatus] = useState<"idle" | "empty" | "unavailable">("idle");
   const [choosingSuggestion, setChoosingSuggestion] = useState(false);
   const [selectedSuggestionStreet, setSelectedSuggestionStreet] = useState<string | null>(null);
 
@@ -96,9 +97,13 @@ export function StepAddress({ onNext }: StepAddressProps) {
     const selectedStreet = selectedSuggestionStreet?.trim() ?? "";
     if (!showManualForm || !autocompleteConfigured || query.length < 4 || choosingSuggestion || (selectedStreet && query === selectedStreet)) {
       setSuggestions([]);
+      setSuggestionsLoading(false);
       return;
     }
 
+    setSuggestions([]);
+    setSuggestionStatus("idle");
+    setSuggestionsLoading(false);
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setSuggestionsLoading(true);
@@ -108,15 +113,21 @@ export function StepAddress({ onNext }: StepAddressProps) {
         if (cancelled) return;
         if (fnError) {
           setSuggestions([]);
+          setSuggestionStatus("unavailable");
           return;
         }
         const result = data as AddressSuggestionResponse | null;
         if (result?.configured === false) {
           setAutocompleteConfigured(false);
+          setSuggestionStatus("unavailable");
           setSuggestions([]);
           return;
         }
-        setSuggestions(Array.isArray(result?.suggestions) ? result!.suggestions! : []);
+        const rows = Array.isArray(result?.suggestions) ? result.suggestions : [];
+        setSuggestions(rows);
+        setSuggestionStatus(result?.error ? "unavailable" : rows.length ? "idle" : "empty");
+      }).catch(() => {
+        if (!cancelled) { setSuggestions([]); setSuggestionStatus("unavailable"); }
       }).finally(() => {
         if (!cancelled) setSuggestionsLoading(false);
       });
@@ -150,6 +161,7 @@ export function StepAddress({ onNext }: StepAddressProps) {
 
   async function useSuggestion(suggestion: AddressSuggestion) {
     setChoosingSuggestion(true);
+    setSuggestionStatus("idle");
     setSuggestions([]);
     setError(null);
     try {
@@ -271,6 +283,7 @@ export function StepAddress({ onNext }: StepAddressProps) {
                   onChange={(e) => {
                     setStreet(e.target.value);
                     setSelectedSuggestionStreet(null);
+                    setSuggestionStatus(autocompleteConfigured ? "idle" : "unavailable");
                     setError(null);
                   }}
                   placeholder="Start typing your address"
@@ -280,8 +293,11 @@ export function StepAddress({ onNext }: StepAddressProps) {
                 />
               </label>
               {suggestionsLoading ? <span className="absolute right-3 top-9 text-[11px] text-slate-400">Searching…</span> : null}
+              {!suggestionsLoading && !choosingSuggestion && suggestionStatus !== "idle" && street.trim().length >= 4 ? (
+                <p role="status" className="mt-2 text-xs leading-5 text-slate-600">{suggestionStatus === "unavailable" ? "Address suggestions are unavailable right now. Enter your full address below; we’ll still verify it before booking." : "No address matches found. Try a different street spelling or enter your full address below."}</p>
+              ) : null}
               {suggestions.length > 0 ? (
-                <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl" role="listbox">
+                <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-sm" role="listbox">
                   {suggestions.map((suggestion, index) => (
                     <button
                       key={suggestion.placeId}
