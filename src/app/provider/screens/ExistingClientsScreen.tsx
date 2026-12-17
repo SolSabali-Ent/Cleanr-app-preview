@@ -35,6 +35,8 @@ function invitationUrl(code: string | null) {
 export default function ExistingClientsScreen() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [showConnected, setShowConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feeRate, setFeeRate] = useState<number | null>(null);
@@ -47,12 +49,16 @@ export default function ExistingClientsScreen() {
   const loadInvites = useCallback(async () => {
     setHistoryLoading(true);
     setHistoryError(null);
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData.user) { setHistoryError("Sign in again to view invitations."); setHistoryLoading(false); return; }
     const { data, error: inviteError } = await supabase
       .from("referrals")
       .select("id,code,status,created_at,referee_id,relationship_confirmed_at")
       .eq("referral_kind", "existing_client")
+      .eq("referrer_id", authData.user.id)
+      .is("existing_client_revoked_at", null)
       .order("created_at", { ascending: false })
-      .limit(25);
+      ;
 
     if (inviteError) {
       setHistoryError(inviteError.message);
@@ -138,11 +144,26 @@ export default function ExistingClientsScreen() {
     await copyInvite(invite);
   }
 
+  async function revokeInvite(invite: ExistingClientInviteRow) {
+    if (revokingId || invite.referee_id || invite.relationship_confirmed_at) return;
+    if (!window.confirm("Cancel this unused invitation? Its link will stop working. Existing relationships are not affected.")) return;
+    setRevokingId(invite.id);
+    setError(null);
+    try {
+      const { data, error: revokeError } = await supabase.rpc("revoke_existing_client_invite", { p_invite_id: invite.id });
+      if (revokeError || data !== true) throw new Error("This invitation could not be canceled. Refresh to check whether it has already been accepted.");
+      await loadInvites();
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to cancel invitation."); }
+    finally { setRevokingId(null); }
+  }
+
   const feePercent = feeRate == null ? null : Math.round(feeRate * 1000) / 10;
   const counts = useMemo(() => {
     const connected = invites.filter((invite) => Boolean(invite.relationship_confirmed_at)).length;
     return { connected, waiting: invites.length - connected };
   }, [invites]);
+
+  const visibleInvites = invites.filter(invite => showConnected || !invite.relationship_confirmed_at);
 
   return (
     <div className="min-h-screen px-4 pb-24 pt-6" style={{ backgroundColor: CSP_BACKGROUND, color: CSP_TEXT_PRIMARY }}>
@@ -234,11 +255,13 @@ export default function ExistingClientsScreen() {
           </div>
         ) : (
           <div className="border-y border-white/10">
-            {invites.map((invite, index) => {
+            {counts.connected > 0 && <button type="button" className="w-full py-3 text-left text-sm underline" onClick={() => setShowConnected(v => !v)}>{showConnected ? "Hide" : "Show"} connected history ({counts.connected})</button>}
+            {visibleInvites.length === 0 && <p className="py-4 text-sm" style={{ color: CSP_TEXT_SECONDARY }}>No unused invitations.</p>}
+            {visibleInvites.map((invite, index) => {
               const connected = Boolean(invite.relationship_confirmed_at);
               const hasLink = Boolean(invitationUrl(invite.code));
               return (
-                <div key={invite.id} className={`py-4 ${index < invites.length - 1 ? "border-b border-white/10" : ""}`}>
+                <div key={invite.id} className={`py-4 ${index < visibleInvites.length - 1 ? "border-b border-white/10" : ""}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="mt-0.5">
@@ -260,8 +283,8 @@ export default function ExistingClientsScreen() {
                     </div>
                   </div>
 
-                  {!connected && hasLink ? (
-                    <div className="mt-3 flex gap-2 pl-8">
+                  {!connected && !invite.referee_id && hasLink ? (
+                    <div className="mt-3 flex flex-wrap gap-2 pl-8">
                       <button
                         type="button"
                         onClick={() => void copyInvite(invite)}
@@ -277,6 +300,7 @@ export default function ExistingClientsScreen() {
                       >
                         <Share2 size={14} /> Share
                       </button>
+                      <button type="button" disabled={Boolean(revokingId)} onClick={() => void revokeInvite(invite)} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-red-300 disabled:opacity-50">{revokingId === invite.id ? "Canceling…" : "Cancel invite"}</button>
                     </div>
                   ) : null}
                 </div>
