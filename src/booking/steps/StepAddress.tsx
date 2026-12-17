@@ -49,7 +49,7 @@ type AddressDetailsResponse = {
 };
 
 export function StepAddress({ onNext }: StepAddressProps) {
-  const { state, update } = useBooking();
+  const { state, update, relationship } = useBooking();
   const [street, setStreet] = useState(state.serviceAddress.street);
   const [unit, setUnit] = useState(state.serviceAddress.unit);
   const [city, setCity] = useState(state.serviceAddress.city || "");
@@ -186,11 +186,11 @@ export function StepAddress({ onNext }: StepAddressProps) {
       let providerId = state.requestedProviderId;
       let providerName = state.requestedProviderName;
       if (changed) {
-        const status = await getCustomerActivationStatus(nextZip);
+        const status = await getCustomerActivationStatus(nextZip, Boolean(relationship));
         if (status.reason === "unknown") throw new Error("We couldn't check availability for this ZIP. Try again.");
         if (!status.serviceable) throw new Error("Cleanr is not serving this ZIP yet.");
         if (!status.bookingEnabled) throw new Error("Cleanr serves this area, but booking is not open here yet.");
-        if (providerId) {
+        if (providerId && !relationship) {
           const providers = await listMarketplaceProvidersForZip(nextZip, 50);
           if (!providers.some(p => p.id === providerId)) throw new Error("Your selected CSP does not cover this ZIP. Go back to choose another CSP or let Cleanr match you.");
         }

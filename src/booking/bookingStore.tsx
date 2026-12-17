@@ -41,7 +41,10 @@ export interface BookingState {
   contact: ContactInfo;
 }
 
+export type RelationshipBookingContext = { id: string; providerId: string; providerName: string };
+
 export interface BookingContextType {
+  relationship: RelationshipBookingContext | null;
   state: BookingState;
   update: (patch: Partial<BookingState>) => void;
   updateHomeDetails: (patch: Partial<HomeDetails>) => void;
@@ -141,8 +144,8 @@ export function clearPersistedBookingDraft() {
 
 export const BookingContext = createContext<BookingContextType | null>(null);
 
-export function BookingProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<BookingState>(() => restoreBookingDraft());
+export function BookingProvider({ children, relationship = null }: { children: ReactNode; relationship?: RelationshipBookingContext | null }) {
+  const [state, setState] = useState<BookingState>(() => ({ ...restoreBookingDraft(), ...(relationship ? { requestedProviderId: relationship.providerId, requestedProviderName: relationship.providerName } : {}) }));
 
   useEffect(() => {
     if (typeof sessionStorage === "undefined") return;
@@ -179,7 +182,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <BookingContext.Provider value={{ state, update, updateHomeDetails, toggleExtra, reset }}>
+    <BookingContext.Provider value={{ state, relationship, update, updateHomeDetails, toggleExtra, reset }}>
       {children}
     </BookingContext.Provider>
   );

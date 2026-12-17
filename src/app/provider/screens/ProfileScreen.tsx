@@ -74,6 +74,8 @@ export default function ProfileScreen() {
   const navigate = useNavigate();
   const { profile, refresh } = useProfile();
   const [editingArea, setEditingArea] = useState(false);
+  const [areaSnap, setAreaSnap] = useState<Snap>("medium");
+  const [areaError, setAreaError] = useState<string | null>(null);
   const [savingArea, setSavingArea] = useState(false);
   const [workSettingsOpen, setWorkSettingsOpen] = useState(false);
   const [sheetSnap, setSheetSnap] = useState<Snap>("medium");
@@ -170,10 +172,12 @@ export default function ProfileScreen() {
   async function handleSaveArea() {
     const clampedRadius = clampServiceRadiusMiles(radius) ?? SERVICE_RADIUS_MILES_MIN;
     if (!isValidServiceRadiusMiles(radius)) {
-      setToast(`Service radius must be between ${SERVICE_RADIUS_MILES_MIN} and ${SERVICE_RADIUS_MILES_MAX} miles.`);
+      setAreaError(`Service radius must be between ${SERVICE_RADIUS_MILES_MIN} and ${SERVICE_RADIUS_MILES_MAX} miles.`);
       return;
     }
 
+    if (!/^\d{5}$/.test(zip.trim())) { setAreaError("Enter a valid 5-digit ZIP code."); return; }
+    setAreaError(null);
     setSavingArea(true);
     const durableName = currentProfile.full_name?.trim() || [currentProfile.first_name, currentProfile.last_name].filter(Boolean).join(" ").trim();
     const rpcArgs = {
@@ -198,7 +202,7 @@ export default function ProfileScreen() {
     setSavingArea(false);
 
     if (rpcResult.error) {
-      setToast("Could not update service area.");
+      setAreaError("Could not update service area. Try again.");
       return;
     }
     await refresh();
@@ -262,6 +266,8 @@ export default function ProfileScreen() {
             onClick={() => {
               setZip(currentProfile.zip_code ?? "");
               setRadius(clampServiceRadiusMiles(currentProfile.service_radius_miles ?? 10) ?? 10);
+              setAreaSnap("medium");
+              setAreaError(null);
               setEditingArea(true);
             }}
           />
@@ -280,13 +286,8 @@ export default function ProfileScreen() {
         </div>
       </section>
 
-      {editingArea ? (
-        <section className="mb-7 rounded-2xl border border-white/10 bg-white/5 p-4">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Edit service area</h3>
-            <button type="button" className="text-xs" style={{ color: CSP_TEXT_SECONDARY }} onClick={() => setEditingArea(false)}>Cancel</button>
-          </div>
-          <div className="space-y-3">
+      <BottomSheet open={editingArea} onClose={() => { if (!savingArea) setEditingArea(false); }} snap={areaSnap} setSnap={setAreaSnap} title="Service area" subtitle="Choose your home ZIP and how far you travel for visits." tone="dark">
+          <div className="space-y-4 px-6 pb-[calc(24px+env(safe-area-inset-bottom))] pt-6">
             <label className="block text-xs" style={{ color: CSP_TEXT_SECONDARY }}>
               ZIP code
               <input
@@ -312,12 +313,13 @@ export default function ProfileScreen() {
                 <span className="w-14 text-right text-sm font-semibold">{radius} mi</span>
               </div>
             </label>
+            {areaError && <p role="alert" className="text-xs text-red-300">{areaError}</p>}
             <button type="button" onClick={() => void handleSaveArea()} disabled={savingArea} className="w-full rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: CSP_PRIMARY_BUTTON }}>
               {savingArea ? "Saving…" : "Save service area"}
             </button>
+            <button type="button" disabled={savingArea} className="w-full py-2 text-sm text-white/60" onClick={() => setEditingArea(false)}>Cancel</button>
           </div>
-        </section>
-      ) : null}
+      </BottomSheet>
 
       <details className="mb-7 border-y border-white/10 py-4">
         <summary className="cursor-pointer list-none text-sm font-semibold">How I participate beyond cleaning</summary>

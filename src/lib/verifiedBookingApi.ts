@@ -39,7 +39,7 @@ function normalizedFrequency(
   return "one-time";
 }
 
-export async function createVerifiedBooking(state: BookingState): Promise<string> {
+export async function createVerifiedBooking(state: BookingState, relationshipId: string | null = null): Promise<string> {
   const address = state.serviceAddress;
   if (
     !address.verified ||
@@ -62,7 +62,7 @@ export async function createVerifiedBooking(state: BookingState): Promise<string
 
   const { data: existing, error: lookupError } = await supabase
     .from("bookings")
-    .select("id,status,stripe_payment_intent_id,provider_id")
+    .select("id,status,stripe_payment_intent_id,provider_id,service_relationship_id,customer_id")
     .eq("client_ref", clientRef)
     .maybeSingle();
   if (lookupError) throw lookupError;
@@ -70,6 +70,7 @@ export async function createVerifiedBooking(state: BookingState): Promise<string
     if (existing.status === "cancelled") {
       clientRef = renewClientRef();
     } else if (existing.status === "created" && !existing.stripe_payment_intent_id && !existing.provider_id) {
+      if (existing.customer_id !== user.id || (existing.service_relationship_id ?? null) !== relationshipId) throw new Error("This booking draft belongs to a different relationship. Return to your account and start a new booking.");
       return existing.id as string;
     } else {
       throw new Error("This booking already has a payment or active visit. Check your bookings before starting another payment.");
@@ -104,6 +105,7 @@ export async function createVerifiedBooking(state: BookingState): Promise<string
     p_scheduled_start: normalizedSchedule.scheduledStartIso,
     p_scheduled_end: normalizedSchedule.scheduledEndIso ?? null,
     p_price_cents: 0,
+    p_service_relationship_id: relationshipId,
   });
 
   if (error) {

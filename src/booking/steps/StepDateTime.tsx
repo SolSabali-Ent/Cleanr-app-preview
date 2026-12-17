@@ -36,7 +36,7 @@ function isFutureWindow(date: string, window: string, nowMs = Date.now()): boole
 function percent(rate: number): string { return `${Math.round(rate * 100)}%`; }
 
 export function StepDateTime({ onNext }: StepDateTimeProps) {
-  const { state, update } = useBooking();
+  const { state, update, relationship } = useBooking();
   const [searchParams] = useSearchParams();
   const priorityEntry = searchParams.get("priority") === "urgent";
   const adminTimeTestRequested = searchParams.get("time_test") === "1";
@@ -104,7 +104,8 @@ export function StepDateTime({ onNext }: StepDateTimeProps) {
           const normalized = normalizeBookingSchedule(date, window);
           const selectableByTime = timeTestMode || isFutureWindow(date, window);
           if (!normalized || !selectableByTime) { next[window] = 0; return; }
-          const { data, error } = await supabase.rpc("count_checkout_eligible_providers_for_slot", {
+          const { data, error } = await supabase.rpc(relationship ? "count_my_relationship_providers_for_slot" : "count_checkout_eligible_providers_for_slot", {
+            ...(relationship ? { p_relationship_id: relationship.id } : {}),
             p_lat: state.serviceAddress.lat,
             p_lng: state.serviceAddress.lng,
             p_start: normalized.scheduledStartIso,
@@ -127,7 +128,7 @@ export function StepDateTime({ onNext }: StepDateTimeProps) {
     };
     void run();
     return () => { cancelled = true; };
-  }, [adminChecked, date, timeTestMode, today, hasVerifiedLocation, state.frequency, state.serviceAddress.lat, state.serviceAddress.lng, time]);
+  }, [adminChecked, date, timeTestMode, today, hasVerifiedLocation, state.frequency, state.serviceAddress.lat, state.serviceAddress.lng, time, relationship?.id]);
 
   const hasAnyAvailableSlot = useMemo(() => TIME_WINDOWS.some((window) => (timeTestMode || isFutureWindow(date, window, nowMs)) && (availability[window] ?? 0) > 0), [availability, date, nowMs, timeTestMode]);
   const selectedSchedule = useMemo(() => normalizeBookingSchedule(date || null, time || null), [date, time]);
@@ -209,7 +210,7 @@ export function StepDateTime({ onNext }: StepDateTimeProps) {
       {selectedIsUrgent ? <p className="text-[11px] font-medium text-[#92400E]">This selected time includes the +{percent(upsell.urgent_surcharge_rate)} priority charge.</p> : null}
       {availabilityError ? <p className="text-[12px] font-medium text-red-500">{availabilityError}</p> : null}
       {date && !loadingAvailability && !availabilityError && Object.keys(availability).length > 0 && !hasAnyAvailableSlot ? (
-        <div className="border-y border-amber-200 bg-amber-50 py-3 text-[12px] text-amber-800"><span className="font-semibold">No times available on this date.</span> Choose another day.</div>
+        <div className="border-y border-amber-200 bg-amber-50 py-3 text-[12px] text-amber-800"><span className="font-semibold">No times available on this date.</span> {relationship ? `Choose another day with ${relationship.providerName}.` : "Choose another day."}</div>
       ) : null}
 
       <Button type="submit" disabled={!isValid} variant="primaryBlue" size="lg" fullWidth>Continue</Button>

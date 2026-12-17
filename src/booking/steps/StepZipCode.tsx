@@ -11,7 +11,7 @@ import { recordBookingProgressEvent } from "@/lib/bookingProgress";
 interface StepZipCodeProps { onNext: () => void; }
 
 export function StepZipCode({ onNext }: StepZipCodeProps) {
-  const { state, update } = useBooking();
+  const { state, update, relationship } = useBooking();
   const [zip, setZip] = useState(state.zipcode || "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -68,7 +68,7 @@ export function StepZipCode({ onNext }: StepZipCodeProps) {
     setLeadError(null);
     setLeadSuccess(false);
 
-    const status = await getCustomerActivationStatus(zipTrimmed);
+    const status = await getCustomerActivationStatus(zipTrimmed, Boolean(relationship));
     setActivationStatus(status);
     if (status.reason === "unknown") {
       setLoading(false);
@@ -103,7 +103,7 @@ export function StepZipCode({ onNext }: StepZipCodeProps) {
     let requestedProviderId = state.requestedProviderId;
     let requestedProviderName = state.requestedProviderName;
     let providerHint: string | null = null;
-    if (requestedProviderId && state.zipcode !== zipTrimmed) {
+    if (!relationship && requestedProviderId && state.zipcode !== zipTrimmed) {
       try {
         const providers = await listMarketplaceProvidersForZip(zipTrimmed, 50);
         const selected = providers.find((provider) => provider.id === requestedProviderId) ?? null;
@@ -122,7 +122,7 @@ export function StepZipCode({ onNext }: StepZipCodeProps) {
 
     update({ zipcode: zipTrimmed, requestedProviderId, requestedProviderName });
     setLoading(false);
-    setActivationHint(providerHint ?? "Cleanr is available here. Choose a CSP below or let Cleanr match you.");
+    setActivationHint(relationship ? "ZIP supported. We’ll check your CSP’s exact address and schedule eligibility before payment." : providerHint ?? "Cleanr is available here. Choose a CSP below or let Cleanr match you.");
   };
 
   const handleLeadSubmit = async (e: FormEvent) => {
@@ -160,7 +160,13 @@ export function StepZipCode({ onNext }: StepZipCodeProps) {
           {activationHint ? <p className="mt-2 text-[12px] leading-5 text-[#667085]">{activationHint}</p> : null}
         </div>
 
-        {zipConfirmed ? (
+        {zipConfirmed && relationship ? (
+          <section className="rounded-2xl border border-[#8DCC64] bg-[#F3FAF1] p-4" aria-live="polite">
+            <p className="text-xs font-semibold uppercase text-[#166534]">Your established CSP · Selected</p>
+            <h3 className="mt-2 text-base font-semibold text-[#0B1220]">{relationship.providerName}</h3>
+            <p className="mt-1 text-xs leading-5 text-[#475467]">This visit stays with your existing relationship. Exact service address and arrival window are checked before payment.</p>
+          </section>
+        ) : zipConfirmed ? (
           <ProviderPresenceStrip
             zip={normalizedZip}
             compact

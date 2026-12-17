@@ -52,7 +52,7 @@ const CHECKOUT_ENABLED_ZIP_OVERRIDES = parseZipOverrideAllowlist(
  * Provider-first activation gate for customer checkout.
  * Serviceable ZIP alone is not enough; booking enablement also requires market activation.
  */
-export async function getCustomerActivationStatus(zip: string): Promise<CustomerActivationStatus> {
+export async function getCustomerActivationStatus(zip: string, relationshipBooking = false): Promise<CustomerActivationStatus> {
   const normalizedZip = zip.trim();
   if (!/^\d{5}$/.test(normalizedZip)) {
     return {
@@ -93,6 +93,12 @@ export async function getCustomerActivationStatus(zip: string): Promise<Customer
       bookingEnabled: false,
       reason: "unknown",
     };
+  }
+
+  // Active owned relationship is resolved by the booking shell; exact CSP eligibility is checked at scheduling and checkout.
+  if (relationshipBooking) {
+    const enabled = CUSTOMER_CHECKOUT_ENABLED || CHECKOUT_ENABLED_ZIP_OVERRIDES.has(normalizedZip);
+    return { zip: normalizedZip, serviceable: true, activeProviderCount: 0, bookingEnabled: enabled, reason: enabled ? "active" : "disabled_by_config" };
   }
 
   const presence = await getProviderPresenceSummary({ zip: normalizedZip, sampleLimit: 0 });

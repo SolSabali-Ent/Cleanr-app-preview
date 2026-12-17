@@ -1,5 +1,7 @@
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { listMyServiceRelationships } from "../lib/serviceRelationshipApi";
+import type { RelationshipBookingContext } from "./bookingStore";
 import { track } from "../lib/analytics";
 import { clearBookingAttemptRef, ensureBookingAttemptRef } from "../lib/bookingAttemptRef";
 import { emitBookingStarted, emitBookingAbandoned } from "../lib/kinex/events";
@@ -130,16 +132,48 @@ function CleanrBookingFlowInner() {
   );
 }
 
-export function CleanrBookingFlow() {
+function BookingAttempt({ relationship }: { relationship: RelationshipBookingContext | null }) {
   const hasEnsuredAttempt = useRef(false);
   if (!hasEnsuredAttempt.current) {
+    const key = "cleanr:bookingRelationship:v1";
+    const previous = sessionStorage.getItem(key) || null;
+    const next = relationship?.id ?? null;
+    if (previous !== next) {
+      clearPersistedBookingDraft();
+      clearBookingAttemptRef();
+      if (next) sessionStorage.setItem(key, next); else sessionStorage.removeItem(key);
+    }
     ensureBookingAttemptRef();
     hasEnsuredAttempt.current = true;
   }
 
   return (
-    <BookingProvider>
+    <BookingProvider relationship={relationship}>
       <CleanrBookingFlowInner />
     </BookingProvider>
   );
+}
+
+export function CleanrBookingFlow() {
+  const [params] = useSearchParams();
+  const id = params.get("relationship")?.trim() || null;
+  const [resolved, setResolved] = useState<{ id: string; context: RelationshipBookingContext | null } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void (async () => {
+      try {
+        const rel = (await listMyServiceRelationships()).find(row => row.id === id && row.status === "active");
+        if (!rel) throw new Error("Relationship unavailable");
+        const { data, error } = await supabase.from("provider_public_profiles").select("id,full_name,preferred_name").eq("id", rel.providerId).maybeSingle();
+        if (error || !data) throw new Error("CSP unavailable");
+        if (active) setResolved({ id, context: { id, providerId: rel.providerId, providerName: data.preferred_name?.trim() || data.full_name?.trim() || "Your established CSP" } });
+      } catch { if (active) setResolved({ id, context: null }); }
+    })();
+    return () => { active = false; };
+  }, [id]);
+  if (!id) return <BookingAttempt key="marketplace" relationship={null} />;
+  if (resolved?.id !== id) return <p className="p-6 text-center">Loading your service relationship…</p>;
+  if (!resolved.context) return <div className="p-6 text-center space-y-3"><p>We couldn’t load your active CSP relationship. No booking has been started.</p><Link className="underline" to="/app">Return to your account</Link></div>;
+  return <BookingAttempt key={id} relationship={resolved.context} />;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useBooking } from "../bookingStore";
 import { createBookingCheckoutSession } from "../../lib/bookingApi";
 import { createVerifiedBooking } from "../../lib/verifiedBookingApi";
@@ -69,8 +69,7 @@ function requestedProviderBlocked(message: string): boolean {
 
 export function StepReview({ onBack }: StepReviewProps) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { state } = useBooking();
+  const { state, relationship } = useBooking();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [matchingRecurringPlan, setMatchingRecurringPlan] = useState<MatchingRecurringPlan | null>(null);
@@ -78,7 +77,7 @@ export function StepReview({ onBack }: StepReviewProps) {
   const [valueSummary, setValueSummary] = useState({ cleanrCreditBalanceCents: 0, acquisitionCreditCents: 0 });
   const [legalDocuments, setLegalDocuments] = useState<CheckoutLegalDocument[]>([]);
   const [legalAccepted, setLegalAccepted] = useState(false);
-  const serviceRelationshipId = searchParams.get("relationship")?.trim() || null;
+  const serviceRelationshipId = relationship?.id ?? null;
   const requestedProviderName = state.requestedProviderName?.trim() || "your selected CSP";
 
   useEffect(() => {
@@ -154,7 +153,7 @@ export function StepReview({ onBack }: StepReviewProps) {
       }
 
       const bookingState = bookAsOneTime ? { ...state, frequency: "one-time" as const } : state;
-      const bookingId = await createVerifiedBooking(bookingState);
+      const bookingId = await createVerifiedBooking(bookingState, serviceRelationshipId);
       if (serviceRelationshipId) await setMyBookingServiceRelationshipContext(bookingId, serviceRelationshipId);
       else if (state.requestedProviderId) await setMyBookingRequestedProvider(bookingId, state.requestedProviderId);
 
@@ -208,6 +207,7 @@ export function StepReview({ onBack }: StepReviewProps) {
       else if (message.includes("requested_provider_outside_service_radius")) setSubmitError(`${requestedProviderName} doesn't serve this exact address. Choose another CSP or let Cleanr match you.`);
       else if (message.includes("requested_provider_rejects_booking")) setSubmitError(`${requestedProviderName} isn't accepting this service or frequency right now.`);
       else if (message.includes("requested_provider_not_marketplace_available")) setSubmitError(`${requestedProviderName} is no longer accepting new marketplace bookings.`);
+      else if (message.includes("PROVIDER_SUPPLY_BUILDING") && relationship) setSubmitError(`${relationship.providerName} is not available for this visit. Choose another time or review your service address.`);
       else if (message.includes("PROVIDER_SUPPLY_BUILDING")) setSubmitError(state.requestedProviderId ? `${requestedProviderName} isn't available for this time. Choose another time or CSP.` : "No Cleanr CSP is available for this time. Choose another arrival window.");
       else if (message.includes("MARKET_NOT_ACTIVE")) setSubmitError("Booking is not open in this area yet.");
       else if (message.includes("UNSUPPORTED_SERVICE_AREA")) setSubmitError("Cleanr is not serving this ZIP yet.");
@@ -229,7 +229,7 @@ export function StepReview({ onBack }: StepReviewProps) {
         <div className="border-y border-[#E4E7EC] bg-white py-3 text-[12px] leading-5 text-[#475467]">
           {appliedValue ? <p><span className="font-semibold text-[#166534]">Credit:</span> {appliedValue}. Applied automatically when eligible.</p> : null}
           {state.priorityRequested ? <p className={appliedValue ? "mt-1" : ""}><span className="font-semibold text-[#92400E]">Priority:</span> +{Math.round(priorityRate * 100)}% for short-notice service.</p> : null}
-          {serviceRelationshipId ? <p className={(appliedValue || state.priorityRequested) ? "mt-1" : ""}><span className="font-semibold text-[#166534]">CSP:</span> Booking through your active relationship.</p> : state.requestedProviderId ? <p className={(appliedValue || state.priorityRequested) ? "mt-1" : ""}><span className="font-semibold text-[#166534]">Requested CSP:</span> {requestedProviderName}. Availability is rechecked before payment.</p> : null}
+          {serviceRelationshipId ? <p className={(appliedValue || state.priorityRequested) ? "mt-1" : ""}><span className="font-semibold text-[#166534]">CSP:</span> Booking with {relationship?.providerName} through your active relationship.</p> : state.requestedProviderId ? <p className={(appliedValue || state.priorityRequested) ? "mt-1" : ""}><span className="font-semibold text-[#166534]">Requested CSP:</span> {requestedProviderName}. Availability is rechecked before payment.</p> : null}
         </div>
       ) : null}
 
@@ -249,7 +249,7 @@ export function StepReview({ onBack }: StepReviewProps) {
         </div>
         <div className="border-t border-[#E4E7EC] px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#98A2B3]">CSP</p>
-          <p className="mt-1 text-[13px] font-medium text-[#0B1220]">{state.requestedProviderId ? requestedProviderName : "Let Cleanr match me"}</p>
+          <p className="mt-1 text-[13px] font-medium text-[#0B1220]">{relationship?.providerName ?? (state.requestedProviderId ? requestedProviderName : "Let Cleanr match me")}</p>
         </div>
       </div>
 
