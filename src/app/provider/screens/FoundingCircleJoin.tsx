@@ -86,7 +86,7 @@ export default function FoundingCircleJoin() {
           <div className="lg:col-start-1 lg:row-start-2">
             <div className="mb-4 rounded-xl border border-[#F4D35E] bg-[#FFF9E8] px-4 py-3">
               <p className="text-sm font-semibold text-[#5A3208]">We&apos;re starting with 5 Metro Atlanta providers.</p>
-              <p className="mt-1 text-xs leading-5 text-[#7A4A12]">Small on purpose. When the first cohort is full, enrollment pauses while we work closely with the group.</p>
+              <p className="mt-1 text-xs leading-5 text-[#7A4A12]">Small on purpose. We review each candidate and work closely with the first selected group.</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <button
@@ -94,12 +94,12 @@ export default function FoundingCircleJoin() {
                 onClick={startSetup}
                 className="inline-flex min-h-13 items-center justify-center gap-2 rounded-xl bg-[#0000FE] px-7 py-4 text-base font-semibold text-white transition hover:opacity-95 active:scale-[0.99]"
               >
-                Claim a Founding Circle spot
+                Apply for the Founding Circle
                 <ArrowRight className="h-4 w-4" />
               </button>
               <span className="text-sm text-slate-500">Existing clients are helpful, not required.</span>
             </div>
-            <p className="mt-3 text-xs font-medium text-slate-500">Enrollment pauses when the first cohort is full.</p>
+            <p className="mt-3 text-xs font-medium text-slate-500">Registration is an expression of interest, not a confirmed spot.</p>
           </div>
 
           <aside className="border-t border-slate-200 pt-6 lg:col-start-1 lg:row-start-3">
@@ -180,7 +180,7 @@ export default function FoundingCircleJoin() {
               onClick={startSetup}
               className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#0000FE] px-7 py-4 text-base font-semibold text-white transition hover:opacity-95 active:scale-[0.99] sm:w-auto"
             >
-              Claim a Founding Circle spot
+              Apply for the Founding Circle
               <ArrowRight className="h-4 w-4" />
             </button>
             <p className="mt-2 text-center text-xs text-slate-500">First cohort: 5 Metro Atlanta providers.</p>
