@@ -42,6 +42,7 @@ import ContributionsScreen from "../app/provider/screens/ContributionsScreen";
 import MilestonesScreen from "../app/provider/screens/MilestonesScreen";
 import NetworkScreen from "../app/provider/screens/NetworkScreen";
 import ExistingClientsScreen from "../app/provider/screens/ExistingClientsScreen";
+import MyClientsScreen from "../app/provider/screens/MyClientsScreen";
 import AffiliateScreen from "../app/provider/screens/AffiliateScreen";
 import FoundingCircleJoin from "../app/provider/screens/FoundingCircleJoin";
 import { CSP_GROWTH_ROUTES } from "../app/provider/growthRoutes";
@@ -154,6 +155,7 @@ export function AppRouter() {
                 <Route path="earnings" element={<Earnings />} />
                 <Route path="affiliate" element={<AffiliateScreen />} />
                 <Route path="existing-clients" element={<ExistingClientsScreen />} />
+                <Route path="my-clients" element={<MyClientsScreen />} />
                 <Route path="availability" element={<Availability />} />
                 <Route path="profile" element={<ProviderProfile />} />
                 <Route path="relationships" element={<RelationshipInboxScreen variant="csp" />} />
@@ -211,6 +213,7 @@ export function AppRouter() {
                 <Route path="earnings" element={<Earnings />} />
                 <Route path="affiliate" element={<AffiliateScreen />} />
                 <Route path="existing-clients" element={<ExistingClientsScreen />} />
+                <Route path="my-clients" element={<MyClientsScreen />} />
                 <Route path="availability" element={<Availability />} />
                 <Route path="profile" element={<ProviderProfile />} />
                 <Route path="relationships" element={<RelationshipInboxScreen variant="csp" />} />

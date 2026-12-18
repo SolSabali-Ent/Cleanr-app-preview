@@ -1,4 +1,4 @@
-import { ArrowRight, Link2, UserRoundCheck } from "lucide-react";
+import { ArrowRight, Link2, UserRoundCheck, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ProfileScreen from "../../app/provider/screens/ProfileScreen";
 import { ProviderProfileEnrichmentCard } from "../../components/profile/ProviderProfileEnrichmentCard";
@@ -12,6 +12,12 @@ export function Profile() {
     <>
       <div className="px-4 pt-4" style={{ backgroundColor: "#0B1220" }}>
         <ProviderProfileEnrichmentCard />
+
+        <button type="button" onClick={() => navigate(cspRouteForContext(pathname, "/csp/dashboard/my-clients"))} className="mb-6 flex w-full items-center gap-3 border-y border-white/10 py-4 text-left">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/5"><Users size={17} style={{ color: "#8DCC64" }} /></div>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">My Clients</p><p className="mt-1 text-xs" style={{ color: "#98A2B3" }}>Established households, visits and recurring arrangements.</p></div>
+          <ArrowRight size={16} style={{ color: "#98A2B3" }} />
+        </button>
 
         <section className="mb-6">
           <div className="mb-2">

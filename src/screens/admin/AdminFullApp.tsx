@@ -73,6 +73,7 @@ const SECTIONS: RouteSection[] = [
       { label: "Earnings", original: "/csp/dashboard/earnings", preview: "/admin/full-app/csp/earnings" },
       { label: "Share Cleanr & earn", original: "/csp/dashboard/affiliate", preview: "/admin/full-app/csp/affiliate" },
       { label: "Existing relationships", original: "/csp/dashboard/existing-clients", preview: "/admin/full-app/csp/existing-clients" },
+      { label: "My Clients", original: "/csp/dashboard/my-clients", preview: "/admin/full-app/csp/my-clients" },
       { label: "Provider profile", original: "/csp/dashboard/profile", preview: "/admin/full-app/csp/profile" },
     ],
   },
