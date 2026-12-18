@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { ProviderHouseholdMemorySuggestionCard } from "../../components/relationship/ProviderHouseholdMemorySuggestionCard";
 import { ProviderTrustedCoverageCard } from "../../components/relationship/ProviderTrustedCoverageCard";
@@ -33,7 +33,33 @@ function isPastServiceDay(booking: Booking | null): boolean {
   return Boolean(scheduledDay && today && scheduledDay < today);
 }
 
+class VisitRenderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <section role="alert" className="rounded-2xl border border-amber-400/30 bg-slate-900 p-5 text-white">
+          <h2 className="text-lg font-semibold">We couldn't display this visit</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-300">A saved service update may already be recorded. Reload the visit to recover its current state before repeating any action.</p>
+          <button type="button" className="mt-4 w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold" onClick={() => window.location.reload()}>Reload visit</button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function JobDetails() {
+  const { jobId } = useParams<{ jobId: string }>();
+  return <VisitRenderBoundary key={jobId}><JobDetailsContent /></VisitRenderBoundary>;
+}
+
+function JobDetailsContent() {
   const { jobId } = useParams<{ jobId: string }>();
   const [booking, setBooking] = useState<Booking | null>(null);
 
@@ -97,7 +123,7 @@ export function JobDetails() {
       ) : null}
 
       <div className={`job-details-shell${pastServiceDay ? " past-service-day" : ""}`}>
-        <JobDetailsScreen key={`${jobId ?? "job"}:${booking?.updated_at ?? "initial"}`} />
+        <JobDetailsScreen key={`${jobId ?? "job"}:${booking?.updated_at ?? "initial"}`} onBookingChange={setBooking} />
       </div>
 
       {/* Keep the old local-only photo inputs hidden so CSPs see only the saved-photo path below. */}

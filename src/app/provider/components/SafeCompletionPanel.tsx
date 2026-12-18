@@ -106,7 +106,9 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
     if (!serviceFinished || booking.status !== "in_progress") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
-    const watchId = navigator.geolocation.watchPosition(
+    let watchId: number;
+    try {
+      watchId = navigator.geolocation.watchPosition(
       (position) => {
         const now = Date.now();
         if (now - lastCheckRef.current < 20_000) return;
@@ -121,6 +123,10 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 }
     );
 
+    } catch (watchError) {
+      console.warn("[safe-departure] location watch unavailable", providerRpcErrorMessage(watchError));
+      return; // The manual departure check remains available.
+    }
     return () => navigator.geolocation.clearWatch(watchId);
   }, [booking.id, booking.status, serviceFinished]);
 
@@ -131,7 +137,8 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
     try {
       const { lat, lon } = await getLivePosition();
       const updated = await finishProviderService(booking.id, lat, lon);
-      setServiceFinishedAt(updated.service_finished_at ?? new Date().toISOString());
+      if (!updated.service_finished_at) throw new Error("Service completion could not be verified. Reopen the visit to check its saved state.");
+      setServiceFinishedAt(updated.service_finished_at);
       onBookingChange(updated);
       setDepartureResult({ completed: false, distanceMeters: 0, departureThresholdMeters: 300, booking: null });
     } catch (finishError) {

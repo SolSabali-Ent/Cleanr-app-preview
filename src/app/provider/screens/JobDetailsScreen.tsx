@@ -130,7 +130,7 @@ function travelErrorMessage(error: unknown): string {
   return `Could not mark you on the way${message ? `: ${message}` : "."}`;
 }
 
-export default function JobDetailsScreen() {
+export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?: (booking: Booking) => void }) {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -157,7 +157,12 @@ export default function JobDetailsScreen() {
 
   useEffect(() => {
     if (!jobId) { setLoading(false); return; }
-    getBooking(jobId).then(setBooking).finally(() => setLoading(false));
+    let active = true;
+    setLoading(true);
+    void getBooking(jobId).then((next) => { if (active) setBooking(next); })
+      .catch(() => { if (active) setBooking(null); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [jobId]);
 
   useEffect(() => {
@@ -466,7 +471,7 @@ export default function JobDetailsScreen() {
         </div>
       </details>
 
-      {(isWorking || isFinished) ? (
+      {(isWorking || isFinished) && !booking.service_finished_at ? (
         <section className="mb-6">
           <p className="mb-2 text-sm font-medium" style={{ color: CSP_TEXT_SECONDARY }}>Service checklist</p>
           <AppPanel tone="provider">
@@ -491,7 +496,7 @@ export default function JobDetailsScreen() {
               <div><p className="mb-2 text-[11px] text-slate-500">After</p><input type="file" multiple className="w-full text-xs" /></div>
             </div>
           </details>
-          <SafeCompletionPanel booking={booking} checklistComplete={checkedItems.length === checklist.length} onBookingChange={setBooking} onCompleted={() => navigate("/csp/dashboard/jobs")} />
+          <SafeCompletionPanel booking={booking} checklistComplete={checkedItems.length === checklist.length} onBookingChange={(next) => { setBooking(next); onBookingChange?.(next); }} onCompleted={() => navigate("/csp/dashboard/jobs")} />
         </>
       ) : null}
     </div>

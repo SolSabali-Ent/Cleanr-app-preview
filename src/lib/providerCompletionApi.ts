@@ -1,5 +1,6 @@
 import type { Booking } from "../domain/booking";
 import { supabase } from "./supabase";
+import { rowToBooking } from "./bookingApi";
 
 export type ProviderDepartureResult = {
   completed: boolean;
@@ -8,24 +9,14 @@ export type ProviderDepartureResult = {
   booking: Booking | null;
 };
 
-function normalizeAddress(address: unknown): string {
-  if (typeof address === "string" && address.trim()) return address.trim();
-  if (address && typeof address === "object") {
-    const row = address as Record<string, unknown>;
-    if (typeof row.address === "string" && row.address.trim()) return row.address.trim();
-    const zip = row.zip_code ?? row.zip;
-    if (typeof zip === "string" && zip.trim()) return `ZIP ${zip.trim()}`;
-  }
-  return "Address unavailable";
-}
-
-function asBooking(data: unknown): Booking {
-  if (!data || typeof data !== "object") throw new Error("No booking returned");
+function asBooking(data: unknown, bookingId: string): Booking {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("No booking returned");
   const row = data as Record<string, unknown>;
-  return {
-    ...row,
-    address: normalizeAddress(row.address),
-  } as unknown as Booking;
+  if (row.id !== bookingId || typeof row.status !== "string" ||
+      typeof row.scheduled_start !== "string" || typeof row.price_cents !== "number") {
+    throw new Error("Unexpected booking response");
+  }
+  return rowToBooking(row);
 }
 
 export async function finishProviderService(
@@ -39,7 +30,7 @@ export async function finishProviderService(
     p_lon: lon,
   });
   if (error) throw error;
-  return asBooking(data);
+  return asBooking(data, bookingId);
 }
 
 export async function verifyProviderDeparture(
@@ -55,12 +46,12 @@ export async function verifyProviderDeparture(
   if (error) throw error;
 
   const row = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
-  const distance = Number(row.distance_meters);
-  const threshold = Number(row.departure_threshold_meters);
+  const distance = row.distance_meters == null ? NaN : Number(row.distance_meters);
+  const threshold = row.departure_threshold_meters == null ? NaN : Number(row.departure_threshold_meters);
   return {
     completed: row.completed === true,
     distanceMeters: Number.isFinite(distance) ? distance : null,
     departureThresholdMeters: Number.isFinite(threshold) ? threshold : null,
-    booking: row.booking && typeof row.booking === "object" ? asBooking(row.booking) : null,
+    booking: row.booking && typeof row.booking === "object" ? asBooking(row.booking, bookingId) : null,
   };
 }

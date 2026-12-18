@@ -16,6 +16,21 @@ export function bookingAccessFieldsFromRow(row: Record<string, unknown>) {
   };
 }
 
+/** Durable visit state must survive every normal booking read. */
+function bookingLifecycleFieldsFromRow(row: Record<string, unknown>) {
+  return {
+    service_timezone: (row.service_timezone as string | null | undefined) ?? null,
+    provider_en_route_at: (row.provider_en_route_at as string | null | undefined) ?? null,
+    provider_arrived_at: (row.provider_arrived_at as string | null | undefined) ?? null,
+    provider_en_route_location_updated_at: (row.provider_en_route_location_updated_at as string | null | undefined) ?? null,
+    service_finished_at: (row.service_finished_at as string | null | undefined) ?? null,
+    provider_departed_at: (row.provider_departed_at as string | null | undefined) ?? null,
+    customer_confirmation_due_at: (row.customer_confirmation_due_at as string | null | undefined) ?? null,
+    customer_confirmed_at: (row.customer_confirmed_at as string | null | undefined) ?? null,
+    customer_confirmation_source: (row.customer_confirmation_source as Booking["customer_confirmation_source"]) ?? null,
+  };
+}
+
 const CLIENT_REF_KEY = "cleanr_booking_client_ref";
 const LEGACY_CLIENT_REF_KEY = "cleanr_client_ref";
 const BOOKING_SELECT_WITH_PROVIDER = `
@@ -254,6 +269,7 @@ export async function getBooking(bookingId: string): Promise<Booking | null> {
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
     ...bookingAccessFieldsFromRow(row),
+    ...bookingLifecycleFieldsFromRow(row),
   } as Booking;
 }
 
@@ -267,7 +283,7 @@ export async function getAssignedBookingCustomerDisplayName(bookingId: string): 
   return name || null;
 }
 
-function rowToBooking(row: Record<string, unknown>): Booking {
+export function rowToBooking(row: Record<string, unknown>): Booking {
   const providerRow =
     row.provider && typeof row.provider === "object"
       ? (row.provider as Record<string, unknown>)
@@ -287,6 +303,7 @@ function rowToBooking(row: Record<string, unknown>): Booking {
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
     ...bookingAccessFieldsFromRow(row),
+    ...bookingLifecycleFieldsFromRow(row),
     provider: providerRow
       ? {
           id: String(providerRow.id ?? ""),
