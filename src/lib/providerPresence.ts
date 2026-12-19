@@ -104,13 +104,32 @@ export async function getProviderPresenceSummary(
   const zip = options.zip?.trim() || null;
   const sampleLimit = Math.max(0, Math.min(options.sampleLimit ?? 3, 6));
 
-  let zipSupported: boolean | null = null;
+  // Use the existing public-safe geographic RPC for ZIP-specific coverage.
+  // Never turn a failed lookup into a confirmed absence of providers.
   if (zip) {
-    const { data, error } = await supabase.rpc("validate_service_zip", { p_zip: zip });
-    if (!error && typeof data === "boolean") {
-      zipSupported = data;
+    let zipSupported: boolean | null = null;
+    let providers: MarketplaceProviderChoice[] | null = null;
+    try {
+      const { data, error } = await supabase.rpc("validate_service_zip", { p_zip: zip });
+      if (!error) {
+        if (data === null || data === false) zipSupported = false;
+        else if (data === true || (typeof data === "object" && !Array.isArray(data) && data.zip === zip)) zipSupported = true;
+      }
+      if (zipSupported === true) providers = await listMarketplaceProvidersForZip(zip, 50);
+    } catch {
+      // Preserve unknown coverage on transport or RPC failure.
     }
+    return {
+      market: "metro_atl",
+      searched_zip: zip,
+      zip_supported: zipSupported,
+      active_provider_count: zipSupported === false ? 0 : providers?.length ?? null,
+      has_provider_coverage: zipSupported === true && (providers?.length ?? 0) > 0,
+      sample_providers: (providers ?? []).slice(0, sampleLimit),
+    };
   }
+
+  const zipSupported: boolean | null = null;
 
   const { count, error: countError } = await supabase
     .from("provider_public_profiles")
@@ -122,23 +141,6 @@ export async function getProviderPresenceSummary(
 
   let sampleProviders: PublicProviderPresenceCard[] = [];
   if (sampleLimit > 0) {
-    if (zip) {
-      try {
-        const zipProviders = await listMarketplaceProvidersForZip(zip, sampleLimit);
-        sampleProviders = zipProviders.map(({ id, full_name, profile_photo_path, avg_rating, review_count, background_checked, insured, platform_verified }) => ({
-          id,
-          full_name,
-          profile_photo_path,
-          avg_rating,
-          review_count,
-          background_checked,
-          insured,
-          platform_verified,
-        }));
-      } catch {
-        sampleProviders = [];
-      }
-    } else {
       const { data: sampleRows, error: sampleError } = await supabase
         .from("provider_public_profiles")
         .select(
@@ -162,12 +164,9 @@ export async function getProviderPresenceSummary(
           platform_verified: Boolean(row.platform_verified),
         }));
       }
-    }
   }
 
-  const hasProviderCoverage = zip
-    ? (zipSupported !== false && sampleProviders.length > 0)
-    : (activeProviderCount !== null && activeProviderCount > 0);
+  const hasProviderCoverage = activeProviderCount !== null && activeProviderCount > 0;
 
   return {
     market: "metro_atl",

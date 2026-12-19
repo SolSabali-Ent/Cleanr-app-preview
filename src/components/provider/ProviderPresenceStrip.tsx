@@ -344,6 +344,8 @@ export function ProviderPresenceStrip({
           <>
             {summary.zip_supported === false ? (
               <p className="mt-2 text-[12px] text-[#667085]">Cleanr is not open for booking in this ZIP yet.</p>
+            ) : summary.active_provider_count === null || (summary.searched_zip && summary.zip_supported === null) ? (
+              <p className="mt-2 text-[12px] text-[#667085]">We couldn't confirm coverage right now. Please try again.</p>
             ) : summary.has_provider_coverage ? (
               <p className="mt-2 text-[12px] text-[#667085]">Cleanr is available in your area{summary.searched_zip ? ` (${summary.searched_zip})` : ""}.</p>
             ) : (

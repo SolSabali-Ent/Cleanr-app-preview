@@ -127,6 +127,10 @@ export async function getCustomerActivationStatus(zip: string, relationshipBooki
     };
   }
 
+  if (presence.active_provider_count === null || presence.zip_supported !== true) {
+    return { zip: normalizedZip, serviceable: true, activeProviderCount: 0, bookingEnabled: false, reason: "unknown" };
+  }
+
   if (!meetsSupplyThreshold) {
     return {
       zip: normalizedZip,
