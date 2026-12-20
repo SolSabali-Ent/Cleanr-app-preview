@@ -202,6 +202,8 @@ export function StepReview({ onBack }: StepReviewProps) {
       }
       if (message.includes("LEGAL_ACCEPTANCE_REQUIRED") || message.includes("legal_document_not_published")) setSubmitError("The required terms changed before payment. Review the current terms and try again.");
       else if (message.includes("LEGAL_CONFIGURATION_INCOMPLETE")) setSubmitError("Checkout is temporarily unavailable while Cleanr updates required terms.");
+      else if (message.includes("checkout_expired_start_new_booking")) setSubmitError("Your previous checkout expired without payment. Open your bookings and cancel that draft before starting another booking. If you need help, contact Cleanr.");
+      else if (message.includes("checkout_reservation_")) setSubmitError("An earlier payment attempt needs to be checked. Please do not start another payment. Open your bookings or contact Cleanr so we can verify the payment status.");
       else if (relationshipBlocked) setSubmitError("This relationship is paused or ended. Manage it or choose another CSP.");
       else if (message.includes("requested_provider_not_available_for_booking")) setSubmitError(`${requestedProviderName} isn't available for this arrival window. Choose another time, CSP, or let Cleanr match you.`);
       else if (message.includes("requested_provider_outside_service_radius")) setSubmitError(`${requestedProviderName} doesn't serve this exact address. Choose another CSP or let Cleanr match you.`);
