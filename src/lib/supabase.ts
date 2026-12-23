@@ -85,23 +85,40 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 
 type PasswordSignInResult = {
   error: { message: string } | null
+  retryWithFreshCaptcha?: boolean
 }
 
 /**
- * Keep public-preview auth behavior aligned with the source app. This retries only the
- * parser-level "Auth session or user missing" edge case and still lets Supabase own all
- * invalid-credential and other auth errors.
+ * Normal password login should go through supabase-js. A small subset of browser/client
+ * states can receive a valid password-token response that auth-js rejects as
+ * "Auth session or user missing". When that exact parser-level failure occurs, retry
+ * against the same Supabase password endpoint and explicitly hydrate the returned session.
+ * Invalid credentials and every other auth error still come directly from Supabase.
  */
-export async function signInWithPasswordResilient(email: string, password: string): Promise<PasswordSignInResult> {
+export async function signInWithPasswordResilient(
+  email: string, password: string, captchaToken?: string, retryWithFreshCaptcha = false
+): Promise<PasswordSignInResult> {
   const normalizedEmail = email.trim()
-  const firstAttempt = await supabase.auth.signInWithPassword({
-    email: normalizedEmail,
-    password,
-  })
+  const parserError = { message: 'Auth session or user missing' }
+  if (!retryWithFreshCaptcha || !captchaToken) {
+    const firstAttempt = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password,
+      options: { captchaToken },
+    })
 
-  if (!firstAttempt.error) return { error: null }
-  if (firstAttempt.error.message !== 'Auth session or user missing' || isOfflinePreviewMode) {
-    return { error: firstAttempt.error }
+    if (!firstAttempt.error) return { error: null }
+    if (firstAttempt.error.message !== parserError.message || isOfflinePreviewMode) {
+      return { error: firstAttempt.error }
+    }
+    // Turnstile tokens are single use. The form obtains a fresh token before
+    // the existing raw password endpoint fallback can be attempted.
+    if (captchaToken) {
+      return {
+        error: { message: 'Please complete the security check again, then retry sign in.' },
+        retryWithFreshCaptcha: true,
+      }
+    }
   }
 
   const authUrl = supabaseUrl as string
@@ -115,7 +132,10 @@ export async function signInWithPasswordResilient(email: string, password: strin
         Authorization: `Bearer ${authKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ email: normalizedEmail, password }),
+      body: JSON.stringify({
+        email: normalizedEmail, password,
+        ...(captchaToken ? { gotrue_meta_security: { captcha_token: captchaToken } } : {}),
+      }),
     })
 
     const payload = (await response.json().catch(() => null)) as
@@ -138,7 +158,7 @@ export async function signInWithPasswordResilient(email: string, password: strin
     }
 
     if (!payload?.access_token || !payload.refresh_token) {
-      return { error: firstAttempt.error }
+      return { error: parserError }
     }
 
     const { error: setSessionError } = await supabase.auth.setSession({
@@ -148,6 +168,6 @@ export async function signInWithPasswordResilient(email: string, password: strin
 
     return { error: setSessionError }
   } catch {
-    return { error: firstAttempt.error }
+    return { error: parserError }
   }
 }
