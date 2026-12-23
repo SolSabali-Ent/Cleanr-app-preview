@@ -1,6 +1,7 @@
+import AuthTurnstile from "../../../components/auth/AuthTurnstile";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { supabase } from "../../../lib/supabase";
+import { isOfflinePreviewMode, supabase } from "../../../lib/supabase";
 import { track } from "../../../lib/analytics";
 import { traceCspFlow } from "@/lib/cspFlowTrace";
 
@@ -13,12 +14,23 @@ export default function CSPSignup() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRevision, setCaptchaRevision] = useState(0);
+  function resetCaptcha() {
+    setCaptchaToken(null);
+    setCaptchaRevision((n) => n + 1);
+  }
   const [error, setError] = useState<string | null>(null);
   const [confirmationMessage, setConfirmationMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError(null);
+    if (!isOfflinePreviewMode && !captchaToken) {
+      setError("Please complete the security verification before continuing.");
+      return;
+    }
     setConfirmationMessage(null);
     setIsLoading(true);
     try {
@@ -26,6 +38,7 @@ export default function CSPSignup() {
         email,
         password,
         options: {
+          captchaToken: captchaToken ?? undefined,
           data: {
             role: "csp",
             full_name: "",
@@ -65,6 +78,7 @@ export default function CSPSignup() {
         );
       }
     } finally {
+      resetCaptcha();
       setIsLoading(false);
     }
   };
@@ -121,6 +135,7 @@ export default function CSPSignup() {
             />
           </div>
 
+          <AuthTurnstile key={captchaRevision} onToken={setCaptchaToken} />
           {error && (
             <p className="text-sm text-red-600">{error}</p>
           )}

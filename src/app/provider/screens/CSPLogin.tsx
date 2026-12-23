@@ -1,6 +1,7 @@
+import AuthTurnstile from "../../../components/auth/AuthTurnstile";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { signInWithPasswordResilient } from "../../../lib/supabase";
+import { isOfflinePreviewMode, signInWithPasswordResilient } from "../../../lib/supabase";
 import { captureReferralCodeFromUrl } from "../../../lib/referralRef";
 import { resolveCspLoginNavigateTarget } from "../../../lib/cspPostLoginRedirect";
 
@@ -16,6 +17,13 @@ export default function CSPLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRevision, setCaptchaRevision] = useState(0);
+  const [retryWithFreshCaptcha, setRetryWithFreshCaptcha] = useState(false);
+  function resetCaptcha() {
+    setCaptchaToken(null);
+    setCaptchaRevision((n) => n + 1);
+  }
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(() => initialNotice(searchParams));
 
@@ -30,11 +38,17 @@ export default function CSPLogin() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError(null);
+    if (!isOfflinePreviewMode && !captchaToken) {
+      setError("Please complete the security verification before continuing.");
+      return;
+    }
     setNotice(null);
     setIsLoading(true);
     try {
-      const { error: signInError } = await signInWithPasswordResilient(email, password);
+      const { error: signInError, retryWithFreshCaptcha: retry } = await signInWithPasswordResilient(email, password, captchaToken ?? undefined, retryWithFreshCaptcha);
+      setRetryWithFreshCaptcha(Boolean(retry));
 
       if (signInError) {
         setError(signInError.message);
@@ -43,6 +57,7 @@ export default function CSPLogin() {
 
       navigate(resolveCspLoginNavigateTarget(), { replace: true });
     } finally {
+      resetCaptcha();
       setIsLoading(false);
     }
   };
@@ -71,7 +86,7 @@ export default function CSPLogin() {
               id="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); setRetryWithFreshCaptcha(false); }}
               required
               autoComplete="email"
               className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base
@@ -88,7 +103,7 @@ export default function CSPLogin() {
               id="password"
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => { setPassword(e.target.value); setRetryWithFreshCaptcha(false); }}
               required
               autoComplete="current-password"
               className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base
@@ -97,6 +112,7 @@ export default function CSPLogin() {
             />
           </div>
 
+          <AuthTurnstile key={captchaRevision} onToken={setCaptchaToken} />
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           {notice ? <p className="text-sm text-emerald-700" role="status">{notice}</p> : null}
 

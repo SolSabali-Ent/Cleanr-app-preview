@@ -1,6 +1,7 @@
+import AuthTurnstile from "../../components/auth/AuthTurnstile";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { signInWithPasswordResilient, supabase } from "../../lib/supabase";
+import { isOfflinePreviewMode, signInWithPasswordResilient, supabase } from "../../lib/supabase";
 import { captureReferralCodeFromUrl, getStoredReferralCode } from "../../lib/referralRef";
 
 type AuthMode = "signin" | "signup" | "forgot" | "reset";
@@ -30,6 +31,13 @@ export default function CustomerLogin() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRevision, setCaptchaRevision] = useState(0);
+  const [retryWithFreshCaptcha, setRetryWithFreshCaptcha] = useState(false);
+  function resetCaptcha() {
+    setCaptchaToken(null);
+    setCaptchaRevision((n) => n + 1);
+  }
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(() => initialAuthNotice(searchParams));
   const [hasReferral, setHasReferral] = useState(false);
@@ -43,6 +51,9 @@ export default function CustomerLogin() {
 
   useEffect(() => {
     setMode(requestedMode);
+    setCaptchaToken(null);
+    setRetryWithFreshCaptcha(false);
+    setCaptchaRevision((n) => n + 1);
     setError(null);
     const queryEmail = searchParams.get("email")?.trim();
     if (queryEmail) setEmail(queryEmail);
@@ -87,6 +98,8 @@ export default function CustomerLogin() {
 
   function switchMode(nextMode: AuthMode) {
     clearMessages();
+    resetCaptcha();
+    setRetryWithFreshCaptcha(false);
     setMode(nextMode);
   }
 
@@ -107,6 +120,7 @@ export default function CustomerLogin() {
 
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
         redirectTo: redirectUrl.toString(),
+        captchaToken: captchaToken ?? undefined,
       });
       if (resetError) {
         setError(resetError.message);
@@ -115,6 +129,7 @@ export default function CustomerLogin() {
 
       setNotice("If a Cleanr account exists for that email, a password-reset link is on the way. Open the link from the same device or browser when possible.");
     } finally {
+      resetCaptcha();
       setIsLoading(false);
     }
   }
@@ -156,7 +171,12 @@ export default function CustomerLogin() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     clearMessages();
+    if (mode !== "reset" && !isOfflinePreviewMode && !captchaToken) {
+      setError("Please complete the security verification before continuing.");
+      return;
+    }
 
     if (mode === "forgot") {
       await requestPasswordReset();
@@ -174,6 +194,7 @@ export default function CustomerLogin() {
           email: email.trim(),
           password,
           options: {
+            captchaToken: captchaToken ?? undefined,
             data: {
               role: "customer",
               full_name: fullName.trim() || undefined,
@@ -201,7 +222,8 @@ export default function CustomerLogin() {
         return;
       }
 
-      const { error: signInError } = await signInWithPasswordResilient(email, password);
+      const { error: signInError, retryWithFreshCaptcha: retry } = await signInWithPasswordResilient(email, password, captchaToken ?? undefined, retryWithFreshCaptcha);
+      setRetryWithFreshCaptcha(Boolean(retry));
       if (signInError) {
         setError(signInError.message);
         return;
@@ -209,6 +231,7 @@ export default function CustomerLogin() {
 
       navigate(continueBooking ? "/book" : hasReferral ? "/app/provider" : "/dashboard", { replace: true });
     } finally {
+      resetCaptcha();
       setIsLoading(false);
     }
   };
@@ -274,14 +297,14 @@ export default function CustomerLogin() {
           {mode !== "reset" ? (
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-              <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]" placeholder="your@email.com" />
+              <input id="email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setRetryWithFreshCaptcha(false); }} required autoComplete="email" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]" placeholder="your@email.com" />
             </div>
           ) : null}
 
           {mode === "signin" || mode === "signup" ? (
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-              <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]" placeholder="••••••••" />
+              <input id="password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setRetryWithFreshCaptcha(false); }} required minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]" placeholder="••••••••" />
             </div>
           ) : null}
 
@@ -309,6 +332,7 @@ export default function CustomerLogin() {
             </>
           ) : null}
 
+          {mode !== "reset" && <AuthTurnstile key={`${mode}-${captchaRevision}`} onToken={setCaptchaToken} />}
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           {notice ? <p className="text-sm text-emerald-700" role="status">{notice}</p> : null}
 
@@ -341,7 +365,7 @@ export default function CustomerLogin() {
               type="button"
               onClick={() => {
                 clearMessages();
-                if (mode === "reset") setMode("forgot");
+                if (mode === "reset") switchMode("forgot");
                 else navigate(returnSurface === "csp" ? "/csp/login" : continueBooking ? "/signin?continue=booking" : "/signin", { replace: true });
               }}
               className="w-full text-center text-xs font-medium text-slate-500 underline"
