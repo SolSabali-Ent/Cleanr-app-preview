@@ -65,6 +65,9 @@ function departureCopy(result: ProviderDepartureResult | null): string {
 
 export default function SafeCompletionPanel({ booking, checklistComplete, onBookingChange, onCompleted }: Props) {
   const [busy, setBusy] = useState(false);
+  const [assistanceRequested, setAssistanceRequested] = useState(false);
+  const [assistanceBusy, setAssistanceBusy] = useState(false);
+  const [assistanceError, setAssistanceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [departureResult, setDepartureResult] = useState<ProviderDepartureResult | null>(null);
   const [serviceFinishedAt, setServiceFinishedAt] = useState<string | null>(booking.service_finished_at ?? null);
@@ -148,6 +151,21 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
     }
   };
 
+  const requestAssistance = async () => {
+    if (assistanceBusy || assistanceRequested) return;
+    setAssistanceBusy(true);
+    setAssistanceError(null);
+    try {
+      const { error } = await supabase.rpc("request_my_completion_assistance", { p_booking_id: booking.id });
+      if (error) throw error;
+      setAssistanceRequested(true);
+    } catch {
+      setAssistanceError("We couldn't record your request. Reopen the visit or try again. Your visit has not been closed.");
+    } finally {
+      setAssistanceBusy(false);
+    }
+  };
+
   const handleVerifyDeparture = async () => {
     if (busy) return;
     setBusy(true);
@@ -216,6 +234,12 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
           </p>
         </>
       )}
+      <details className="mt-4 border-t border-emerald-500/20 pt-3">
+        <summary className="cursor-pointer text-sm font-medium text-emerald-100">Forgot to clock out or unable to finish?</summary>
+        <p className="mt-2 text-xs leading-5 text-emerald-200/80">Request help from Cleanr. This does not mark the cleaning complete or verify your departure. We will review what happened with you and the household. If you feel unsafe, use Report Incident.</p>
+        {assistanceError ? <p role="alert" className="mt-2 text-xs text-red-200">{assistanceError}</p> : null}
+        {assistanceRequested ? <p role="status" className="mt-2 text-xs text-emerald-200">Assistance requested. Your visit remains open for review.</p> : <button type="button" disabled={assistanceBusy || busy} onClick={() => void requestAssistance()} className="mt-3 w-full rounded-xl border border-emerald-500/40 px-3 py-3 text-sm font-semibold text-emerald-100 disabled:opacity-45">{assistanceBusy ? "Requesting…" : "Request completion assistance"}</button>}
+      </details>
     </section>
   );
 }

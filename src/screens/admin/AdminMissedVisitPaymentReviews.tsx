@@ -33,7 +33,7 @@ type ReviewRow = {
   resolution_note: string | null;
 };
 
-type ExceptionType = "missed_visit_open" | "payment_review" | "accepted_missing_verified_address" | "completion_overdue";
+type ExceptionType = "missed_visit_open" | "payment_review" | "accepted_missing_verified_address" | "completion_overdue" | "completion_assistance_requested";
 
 type ExceptionRow = {
   exception_type: ExceptionType;
@@ -64,12 +64,13 @@ function exceptionLabel(type: ExceptionType): string {
   if (type === "missed_visit_open") return "Missed visit open";
   if (type === "payment_review") return "Payment review";
   if (type === "completion_overdue") return "Completion overdue";
+  if (type === "completion_assistance_requested") return "Assistance requested";
   return "Address issue";
 }
 
 function exceptionTone(type: ExceptionType) {
   if (type === "accepted_missing_verified_address") return "danger" as const;
-  if (type === "payment_review" || type === "completion_overdue") return "warning" as const;
+  if (type === "payment_review" || type === "completion_overdue" || type === "completion_assistance_requested") return "warning" as const;
   return "info" as const;
 }
 
@@ -196,7 +197,7 @@ export function AdminMissedVisitPaymentReviews() {
                     <p className="truncate font-semibold text-slate-950">{row.service_type}</p>
                     <p className="mt-1 truncate text-slate-500" title={row.address_display}>{row.address_display}</p>
                     <p className="mt-1 truncate font-mono text-[10px] text-slate-400">{row.booking_id}</p>
-                    {row.exception_type === "completion_overdue" ? <p className="mt-1 text-amber-700">Confirm what happened with both parties; do not mark GPS departure as verified.</p> : null}
+                    {(row.exception_type === "completion_overdue" || row.exception_type === "completion_assistance_requested") ? <p className="mt-1 text-amber-700">Confirm what happened with both parties; do not mark GPS departure as verified.</p> : null}
                   </div>
                   <span className="text-slate-600">{formatWhen(row.scheduled_start)}</span>
                   <span className="text-slate-600">{formatWhen(row.due_at)}</span>
