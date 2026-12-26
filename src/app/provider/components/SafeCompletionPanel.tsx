@@ -1,3 +1,4 @@
+import { CompletionRecoveryCard } from "../../../components/relationship/CompletionRecoveryCard";
 import { useEffect, useRef, useState } from "react";
 import { Check, MapPin, ShieldCheck } from "lucide-react";
 import type { Booking } from "../../../domain/booking";
@@ -246,6 +247,7 @@ export default function SafeCompletionPanel({ booking, checklistComplete, recove
         </>
       )}
       </>}
+      {recoveryOnly ? <CompletionRecoveryCard key={booking.id} bookingId={booking.id} audience="provider" /> : null}
       <details open={recoveryOnly || undefined} className="mt-4 border-t border-emerald-500/20 pt-3">
         <summary className="cursor-pointer text-sm font-medium text-emerald-100">Forgot to clock out or unable to finish?</summary>
         <p className="mt-2 text-xs leading-5 text-emerald-200/80">Request help from Cleanr. This does not mark the cleaning complete or verify your departure. We will review what happened with you and the household. If you feel unsafe, use Report Incident.</p>

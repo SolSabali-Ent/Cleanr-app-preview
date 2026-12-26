@@ -1,3 +1,4 @@
+import { CompletionRecoveryCard } from "../../components/relationship/CompletionRecoveryCard";
 import { useEffect, useState, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { bookingAccessFieldsFromRow } from "../../lib/bookingApi";
@@ -307,6 +308,7 @@ export function CustomerBookingDetails() {
       <h1 className="text-xl font-semibold mb-2">{customerFacingServiceLabel(booking.service_type)}</h1>
       <p className="text-xs text-[#667085] mb-2">Booking ID: {booking.id}</p>
       <p className="text-sm font-medium status-green mb-4">{statusMessage}</p>
+      {booking.status === "in_progress" && booking.customer_id === customerUserId ? <CompletionRecoveryCard key={booking.id} bookingId={booking.id} audience="customer" /> : null}
 
       {providerPresence ? (
         <section className={`mb-4 rounded-2xl border p-4 ${providerPresence.className}`}>
