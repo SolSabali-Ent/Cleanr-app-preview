@@ -33,7 +33,7 @@ type ReviewRow = {
   resolution_note: string | null;
 };
 
-type ExceptionType = "missed_visit_open" | "payment_review" | "accepted_missing_verified_address";
+type ExceptionType = "missed_visit_open" | "payment_review" | "accepted_missing_verified_address" | "completion_overdue";
 
 type ExceptionRow = {
   exception_type: ExceptionType;
@@ -63,12 +63,13 @@ function formatWhen(value: string | null | undefined): string {
 function exceptionLabel(type: ExceptionType): string {
   if (type === "missed_visit_open") return "Missed visit open";
   if (type === "payment_review") return "Payment review";
+  if (type === "completion_overdue") return "Completion overdue";
   return "Address issue";
 }
 
 function exceptionTone(type: ExceptionType) {
   if (type === "accepted_missing_verified_address") return "danger" as const;
-  if (type === "payment_review") return "warning" as const;
+  if (type === "payment_review" || type === "completion_overdue") return "warning" as const;
   return "info" as const;
 }
 
@@ -177,16 +178,16 @@ export function AdminMissedVisitPaymentReviews() {
       />
 
       <section>
-        <AdminSectionHeader title="Scheduling and address exceptions" description="These need attention before they can disappear from normal operational focus." />
+        <AdminSectionHeader title="Scheduling, completion and address exceptions" description="Started visits that remain open after the service day require household and CSP reconciliation. Do not override location evidence or release payment on that basis alone." />
         <div className="mt-3">
           {loading ? (
             <AdminTableShell><p className="px-5 py-5 text-sm text-slate-500">Loading exceptions…</p></AdminTableShell>
           ) : schedulingExceptions.length === 0 ? (
-            <AdminEmptyState title="No scheduling or address exceptions" description="Missed visits and accepted bookings without verified addresses will surface here." />
+            <AdminEmptyState title="No scheduling, completion or address exceptions" description="Missed visits, overdue open visits and accepted bookings without verified addresses will surface here." />
           ) : (
             <AdminTableShell>
               <div className="grid grid-cols-[130px_minmax(210px,1fr)_145px_145px_100px_minmax(165px,0.8fr)] gap-4 border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <span>Issue</span><span>Visit</span><span>Scheduled</span><span>Resolve by</span><span>Amount</span><span>Inspect</span>
+                <span>Issue</span><span>Visit</span><span>Scheduled</span><span>Deadline / flagged</span><span>Amount</span><span>Inspect</span>
               </div>
               {schedulingExceptions.map((row) => (
                 <div key={`${row.exception_type}:${row.booking_id}`} className="grid grid-cols-[130px_minmax(210px,1fr)_145px_145px_100px_minmax(165px,0.8fr)] items-center gap-4 border-b border-slate-200 px-5 py-4 text-xs last:border-b-0">
@@ -195,6 +196,7 @@ export function AdminMissedVisitPaymentReviews() {
                     <p className="truncate font-semibold text-slate-950">{row.service_type}</p>
                     <p className="mt-1 truncate text-slate-500" title={row.address_display}>{row.address_display}</p>
                     <p className="mt-1 truncate font-mono text-[10px] text-slate-400">{row.booking_id}</p>
+                    {row.exception_type === "completion_overdue" ? <p className="mt-1 text-amber-700">Confirm what happened with both parties; do not mark GPS departure as verified.</p> : null}
                   </div>
                   <span className="text-slate-600">{formatWhen(row.scheduled_start)}</span>
                   <span className="text-slate-600">{formatWhen(row.due_at)}</span>
