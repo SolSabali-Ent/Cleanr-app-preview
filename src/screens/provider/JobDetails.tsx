@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { ProviderHouseholdMemorySuggestionCard } from "../../components/relationship/ProviderHouseholdMemorySuggestionCard";
 import { ProviderTrustedCoverageCard } from "../../components/relationship/ProviderTrustedCoverageCard";
@@ -6,32 +6,9 @@ import { MutualRescheduleCard } from "../../components/relationship/MutualResche
 import { AssignedCustomerProfileCard } from "../../components/profile/AssignedCustomerProfileCard";
 import type { Booking } from "../../domain/booking";
 import { getBooking } from "../../lib/bookingApi";
+import { bookingServiceDayHasPassed } from "../../lib/bookingServiceDay";
 import JobDetailsScreen from "../../app/provider/screens/JobDetailsScreen";
 import VisitEvidencePanel from "../../app/provider/components/VisitEvidencePanel";
-
-const SERVICE_TIME_ZONE = "America/New_York";
-
-function serviceDateKey(value: string, timeZone = SERVICE_TIME_ZONE): string | null {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  return year && month && day ? `${year}-${month}-${day}` : null;
-}
-
-function isPastServiceDay(booking: Booking | null): boolean {
-  if (!booking?.scheduled_start) return false;
-  const scheduledDay = serviceDateKey(booking.scheduled_start);
-  const today = serviceDateKey(new Date().toISOString());
-  return Boolean(scheduledDay && today && scheduledDay < today);
-}
 
 class VisitRenderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -86,7 +63,7 @@ function JobDetailsContent() {
     return () => { active = false; };
   }, [jobId]);
 
-  const pastServiceDay = useMemo(() => isPastServiceDay(booking), [booking]);
+  const pastServiceDay = Boolean(booking && bookingServiceDayHasPassed(booking));
 
   // Internal names stay precise even when CSP-facing copy uses everyday language.
   const canMutuallyReschedule =
@@ -122,14 +99,13 @@ function JobDetailsContent() {
         </section>
       ) : null}
 
-      <div className={`job-details-shell${pastServiceDay ? " past-service-day" : ""}`}>
+      <div className="job-details-shell">
         <JobDetailsScreen key={`${jobId ?? "job"}:${booking?.updated_at ?? "initial"}`} onBookingChange={setBooking} />
       </div>
 
       {/* Keep the old local-only photo inputs hidden so CSPs see only the saved-photo path below. */}
       <style>{`
         .job-details-shell details:has(input[type="file"]) { display: none; }
-        .job-details-shell.past-service-day section:has(button) { display: none; }
       `}</style>
 
       {jobId && canUseVisitEvidence ? (

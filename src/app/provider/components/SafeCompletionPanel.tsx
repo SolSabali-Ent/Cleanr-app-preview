@@ -8,10 +8,12 @@ import {
 } from "../../../lib/providerCompletionApi";
 import { providerRpcErrorMessage } from "../../../lib/providerTravelApi";
 import { supabase } from "../../../lib/supabase";
+import { bookingServiceDayHasPassed } from "../../../lib/bookingServiceDay";
 
 type Props = {
   booking: Booking;
   checklistComplete: boolean;
+  recoveryOnly: boolean;
   onBookingChange: (booking: Booking) => void;
   onCompleted: () => void;
 };
@@ -63,7 +65,7 @@ function departureCopy(result: ProviderDepartureResult | null): string {
   return "Cleanr is waiting until you're far enough away from the home to close the visit.";
 }
 
-export default function SafeCompletionPanel({ booking, checklistComplete, onBookingChange, onCompleted }: Props) {
+export default function SafeCompletionPanel({ booking, checklistComplete, recoveryOnly, onBookingChange, onCompleted }: Props) {
   const [busy, setBusy] = useState(false);
   const [assistanceRequested, setAssistanceRequested] = useState(false);
   const [assistanceBusy, setAssistanceBusy] = useState(false);
@@ -106,13 +108,14 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
   };
 
   useEffect(() => {
-    if (!serviceFinished || booking.status !== "in_progress") return;
+    if (recoveryOnly || !serviceFinished || booking.status !== "in_progress") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     let watchId: number;
     try {
       watchId = navigator.geolocation.watchPosition(
       (position) => {
+        if (bookingServiceDayHasPassed(booking)) return;
         const now = Date.now();
         if (now - lastCheckRef.current < 20_000) return;
         lastCheckRef.current = now;
@@ -131,14 +134,15 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
       return; // The manual departure check remains available.
     }
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [booking.id, booking.status, serviceFinished]);
+  }, [booking.id, booking.status, booking.scheduled_start, booking.service_timezone, serviceFinished, recoveryOnly]);
 
   const handleFinishService = async () => {
-    if (!checklistComplete || busy) return;
+    if (recoveryOnly || bookingServiceDayHasPassed(booking) || !checklistComplete || busy) return;
     setBusy(true);
     setError(null);
     try {
       const { lat, lon } = await getLivePosition();
+      if (bookingServiceDayHasPassed(booking)) return;
       const updated = await finishProviderService(booking.id, lat, lon);
       if (!updated.service_finished_at) throw new Error("Service completion could not be verified. Reopen the visit to check its saved state.");
       setServiceFinishedAt(updated.service_finished_at);
@@ -167,11 +171,12 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
   };
 
   const handleVerifyDeparture = async () => {
-    if (busy) return;
+    if (recoveryOnly || bookingServiceDayHasPassed(booking) || busy) return;
     setBusy(true);
     setError(null);
     try {
       const { lat, lon } = await getLivePosition();
+      if (bookingServiceDayHasPassed(booking)) return;
       await verifyDeparture(lat, lon);
     } catch (departureError) {
       setError(locationErrorMessage(departureError));
@@ -182,6 +187,12 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
 
   return (
     <section className="mb-3 rounded-2xl border border-emerald-700/40 bg-emerald-950/30 p-4 shadow-md">
+      {recoveryOnly ? (
+        <div>
+          <p className="text-sm font-semibold text-amber-200">This visit needs completion assistance</p>
+          <p className="mt-1 text-xs leading-5 text-emerald-200/80">The service date has passed and the visit is still open. Normal location-based completion is closed. Request help below; you do not need to return to the home or repeat the checklist.</p>
+        </div>
+      ) : <>
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-200">
           {serviceFinished ? <ShieldCheck size={20} /> : <Check size={20} />}
@@ -234,7 +245,8 @@ export default function SafeCompletionPanel({ booking, checklistComplete, onBook
           </p>
         </>
       )}
-      <details className="mt-4 border-t border-emerald-500/20 pt-3">
+      </>}
+      <details open={recoveryOnly || undefined} className="mt-4 border-t border-emerald-500/20 pt-3">
         <summary className="cursor-pointer text-sm font-medium text-emerald-100">Forgot to clock out or unable to finish?</summary>
         <p className="mt-2 text-xs leading-5 text-emerald-200/80">Request help from Cleanr. This does not mark the cleaning complete or verify your departure. We will review what happened with you and the household. If you feel unsafe, use Report Incident.</p>
         {assistanceError ? <p role="alert" className="mt-2 text-xs text-red-200">{assistanceError}</p> : null}

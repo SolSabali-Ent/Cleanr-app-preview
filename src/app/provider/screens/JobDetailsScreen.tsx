@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Camera, Check, ChevronDown, MessageCircle, Navigation, ShieldAlert } from "lucide-react";
 import { getBooking, acceptBookingAsProvider, checkInBookingAsProvider } from "../../../lib/bookingApi";
+import { bookingServiceDayHasPassed } from "../../../lib/bookingServiceDay";
 import {
   getProviderTravelState,
   markProviderEnRoute,
@@ -149,6 +150,7 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
   const lastTravelSendRef = useRef(0);
   const { unreadBookingIds, refetch: refetchUnread } = useUnreadBookingMessageIds();
   const checklist = checklistTemplates.default;
+  const pastServiceDay = Boolean(booking && bookingServiceDayHasPassed(booking, new Date(nowMs)));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -173,10 +175,11 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
   }, [jobId, booking?.status]);
 
   useEffect(() => {
-    if (!jobId || booking?.status !== "accepted" || !travelState.trackingActive) return;
+    if (!jobId || booking?.status !== "accepted" || !travelState.trackingActive || pastServiceDay) return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
+        if (bookingServiceDayHasPassed(booking)) return;
         const now = Date.now();
         if (now - lastTravelSendRef.current < 45_000) return;
         lastTravelSendRef.current = now;
@@ -188,7 +191,7 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
       { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [jobId, booking?.status, travelState.trackingActive]);
+  }, [jobId, booking, travelState.trackingActive, pastServiceDay]);
 
   useEffect(() => {
     let mounted = true;
@@ -249,18 +252,19 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
   const handleCheck = (item: string) => setCheckedItems((prev) => prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]);
 
   const handleAccept = async () => {
-    if (!jobId) return;
+    if (!jobId || !booking || bookingServiceDayHasPassed(booking)) return;
     setActionError(null);
     try { setBooking(await acceptBookingAsProvider(jobId)); }
     catch (err) { setActionError(providerRpcErrorMessage(err) || "Could not accept job."); }
   };
 
   const handleEnRoute = async () => {
-    if (!jobId || locationChecking) return;
+    if (!jobId || !booking || bookingServiceDayHasPassed(booking) || locationChecking) return;
     setActionError(null);
     setLocationChecking(true);
     try {
       const { lat, lon } = await getLivePosition();
+      if (bookingServiceDayHasPassed(booking)) return;
       const state = await markProviderEnRoute(jobId, lat, lon);
       lastTravelSendRef.current = Date.now();
       setTravelState(state);
@@ -269,11 +273,12 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
   };
 
   const handleStart = async () => {
-    if (!jobId || locationChecking) return;
+    if (!jobId || !booking || bookingServiceDayHasPassed(booking) || locationChecking) return;
     setActionError(null);
     setLocationChecking(true);
     try {
       const { lat, lon } = await getLivePosition();
+      if (bookingServiceDayHasPassed(booking)) return;
       setBooking(await checkInBookingAsProvider(jobId, lat, lon));
       setTravelState((current) => ({ ...current, trackingActive: false }));
     } catch (err) { setActionError(visitLocationErrorMessage(err)); }
@@ -305,7 +310,7 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
       {actionError ? <div className="mb-4 border-y border-red-400/30 bg-red-950/30 py-3 text-sm text-red-200">{actionError}</div> : null}
       {availabilityHint && booking.status === "created" ? <div className="mb-4 border-y border-amber-400/20 bg-amber-950/20 py-3 text-xs text-amber-200">{availabilityHint}</div> : null}
 
-      {(booking.status === "created" || booking.status === "accepted") ? (
+      {!pastServiceDay && (booking.status === "created" || booking.status === "accepted") ? (
         <section className="mb-6">
           <p className="mb-2 text-sm font-medium" style={{ color: CSP_TEXT_SECONDARY }}>Next action</p>
           <AppPanel tone="provider">
@@ -360,6 +365,10 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
             )}
           </AppPanel>
         </section>
+      ) : null}
+
+      {isWorking && pastServiceDay ? (
+        <SafeCompletionPanel booking={booking} recoveryOnly={true} checklistComplete={checkedItems.length === checklist.length} onBookingChange={(next) => { setBooking(next); onBookingChange?.(next); }} onCompleted={() => navigate("/csp/dashboard/jobs")} />
       ) : null}
 
       <section className="mb-6">
@@ -478,7 +487,7 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
             <ul className="space-y-3">
               {checklist.map((item) => (
                 <li key={item} className="flex items-center gap-3">
-                  <input type="checkbox" checked={checkedItems.includes(item)} onChange={() => handleCheck(item)} disabled={isFinished || Boolean(booking.service_finished_at)} className="h-4 w-4" />
+                  <input type="checkbox" checked={checkedItems.includes(item)} onChange={() => handleCheck(item)} disabled={pastServiceDay || isFinished || Boolean(booking.service_finished_at)} className="h-4 w-4" />
                   <label className={`text-sm ${checkedItems.includes(item) ? "text-slate-500 line-through" : "text-slate-100"}`}>{item}</label>
                 </li>
               ))}
@@ -496,7 +505,7 @@ export default function JobDetailsScreen({ onBookingChange }: { onBookingChange?
               <div><p className="mb-2 text-[11px] text-slate-500">After</p><input type="file" multiple className="w-full text-xs" /></div>
             </div>
           </details>
-          <SafeCompletionPanel booking={booking} checklistComplete={checkedItems.length === checklist.length} onBookingChange={(next) => { setBooking(next); onBookingChange?.(next); }} onCompleted={() => navigate("/csp/dashboard/jobs")} />
+          {!pastServiceDay ? <SafeCompletionPanel booking={booking} recoveryOnly={false} checklistComplete={checkedItems.length === checklist.length} onBookingChange={(next) => { setBooking(next); onBookingChange?.(next); }} onCompleted={() => navigate("/csp/dashboard/jobs")} /> : null}
         </>
       ) : null}
     </div>
