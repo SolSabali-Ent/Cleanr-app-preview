@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
+import { AdminVisitWelfareFollowups } from "./AdminVisitWelfareFollowups";
 import {
   AdminEmptyState,
   AdminNotice,
@@ -177,6 +178,8 @@ export function AdminMissedVisitPaymentReviews() {
           { label: "All exceptions", value: exceptions.length, detail: "One booking may appear in more than one lane" },
         ]}
       />
+
+      <AdminVisitWelfareFollowups />
 
       <section>
         <AdminSectionHeader title="Scheduling, completion and address exceptions" description="Started visits that remain open after the service day require household and CSP reconciliation. Do not override location evidence or release payment on that basis alone." />
