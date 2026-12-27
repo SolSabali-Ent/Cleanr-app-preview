@@ -3,12 +3,14 @@ import { supabase } from "../../lib/supabase";
 import { AdminNotice, AdminSecondaryButton, AdminSectionHeader, AdminStatus } from "./AdminUi";
 
 type Action = "claim" | "contact_attempted" | "no_response" | "provider_reports_safe" | "escalate_concern";
-type Entry = { action: Action; channel: string | null; note: string; actor_id: string; recorded_at: string };
+type Entry = { action: Action | "provider_self_reported_safe" | "customer_corroborated_completion" | "customer_requested_review"; channel: string | null; note: string; actor_id: string; recorded_at: string };
 type Followup = { booking_id: string; provider_id: string; scheduled_start: string; booking_status: string; owner_id: string | null; welfare_status: string; version: number; history: Entry[] };
 const labels: Record<string,string> = {
   unverified: "Welfare unverified", followup_in_progress: "Follow-up in progress", no_response: "No response recorded",
   provider_reports_safe: "CSP reports safe", escalate_concern: "Safety concern escalated",
   claim: "Ownership acknowledged", contact_attempted: "Contact attempted",
+  provider_self_reported_safe: "CSP independently reports safe", incident_review_required: "Open incident requires review",
+  customer_corroborated_completion: "Household confirms service", customer_requested_review: "Household requests review",
 };
 function label(value: string) { return labels[value] ?? value; }
 function when(value: string) { return new Date(value).toLocaleString(); }
@@ -46,7 +48,7 @@ function WelfareRow({ row, actor, refresh }: { row: Followup; actor: string | nu
   return <article className="rounded-xl border border-slate-200 bg-white p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><p className="font-semibold text-slate-950">{when(row.scheduled_start)}</p><p className="text-xs text-slate-500">Booking {row.booking_id} · {row.booking_status}</p></div>
-      <AdminStatus tone={row.welfare_status==="provider_reports_safe"?"success":row.welfare_status==="escalate_concern"?"danger":"warning"}>{label(row.welfare_status)}</AdminStatus>
+      <AdminStatus tone={["provider_reports_safe","provider_self_reported_safe"].includes(row.welfare_status)?"success":["escalate_concern","incident_review_required"].includes(row.welfare_status)?"danger":"warning"}>{label(row.welfare_status)}</AdminStatus>
     </div>
     <p className="mt-2 text-xs text-slate-600">Owner: {owned?"You":row.owner_id??"Unassigned"} · CSP: {row.provider_id}</p>
     <p className="mt-2 text-xs text-slate-500">Record actual contact and reports only. No automatic alert or emergency dispatch. Immediate danger: call 911 when safe to do so.</p>
@@ -63,7 +65,7 @@ function WelfareRow({ row, actor, refresh }: { row: Followup; actor: string | nu
     {error?<p role="alert" className="mt-2 text-xs text-red-700">{error}</p>:null}
     {notice?<p role="status" className="mt-2 text-xs text-emerald-700">{notice}</p>:null}
     <details className="mt-3 border-t border-slate-200 pt-2"><summary className="cursor-pointer text-xs font-semibold">Private audit history ({row.history.length})</summary>
-      {row.history.map((entry,i)=><div key={i} className="mt-2 border-b border-slate-100 pb-2 text-xs text-slate-600"><p className="font-medium">{label(entry.action)} · {when(entry.recorded_at)}</p><p>Operator {entry.actor_id}{entry.channel?" · "+entry.channel:""}</p><p className="whitespace-pre-wrap break-words">{entry.note}</p></div>)}
+      {[...row.history].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)).map((entry,i)=><div key={i} className="mt-2 border-b border-slate-100 pb-2 text-xs text-slate-600"><p className="font-medium">{label(entry.action)} · {when(entry.recorded_at)}</p><p>{entry.action==="provider_self_reported_safe"?"CSP":entry.action==="customer_corroborated_completion"||entry.action==="customer_requested_review"?"Household":"Operator"} {entry.actor_id}{entry.channel?" · "+entry.channel:""}</p><p className="whitespace-pre-wrap break-words">{entry.note}</p></div>)}
     </details>
   </article>;
 }
