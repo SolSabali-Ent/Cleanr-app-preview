@@ -42,7 +42,7 @@ export interface Booking {
   provider_departed_at?: string | null;
   customer_confirmation_due_at?: string | null;
   customer_confirmed_at?: string | null;
-  customer_confirmation_source?: "customer" | "auto_24h" | "admin_resolution" | null;
+  customer_confirmation_source?: "customer" | "auto_24h" | "admin_resolution" | "participant_recovery" | null;
 
   // metadata
   price_cents: number;

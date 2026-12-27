@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
-type Recovery = { eligible: boolean; audience: "provider" | "customer"; provider_reported: boolean; customer_response: "completed" | "needs_review" | null };
+type Recovery = { eligible: boolean; audience: "provider" | "customer"; provider_reported: boolean; reconciled?: boolean; customer_response: "completed" | "needs_review" | null };
 
 export function CompletionRecoveryCard({ bookingId, audience }: { bookingId: string; audience: Recovery["audience"] }) {
   const [state,setState]=useState<Recovery|null>(null);
@@ -32,11 +32,11 @@ export function CompletionRecoveryCard({ bookingId, audience }: { bookingId: str
     } catch {setError(true);} finally {setBusy(false);}
   }
   if(error&&!state)return audience==="provider"?<p role="alert" className="mt-3 text-sm">Recovery unavailable. Refresh or use completion assistance.</p>:null;
-  if(!state||state.audience!==audience||!state.eligible||(audience==="customer"&&!state.provider_reported))return null;
+  if(!state||state.audience!==audience||(!state.eligible&&!state.reconciled)||(audience==="customer"&&!state.provider_reported))return null;
   const buttonClass="mt-2 w-full rounded-xl border border-current px-3 py-3 text-sm font-semibold disabled:opacity-50";
   return <section className="my-3 rounded-xl border border-current/20 p-4">
     <p className="font-semibold">{audience==="provider"?"Recover your visit":"Confirm your previous visit"}</p>
-    {state.customer_response?<p role="status" className="mt-2 text-sm">{state.customer_response==="completed"?"Both reports recorded. Service reconciliation is pending; no payment has been released by this action.":"Review requested. The visit remains open for support."}</p>:
+    {state.customer_response?<p role="status" className="mt-2 text-sm">{state.reconciled?"Visit confirmed by both participants. Payment is processed separately.":state.customer_response==="completed"?"Both reports recorded. The visit remains open for reconciliation; no payment has been released by this action.":"Review requested. The visit remains open for support."}</p>:
       audience==="provider"?(state.provider_reported?<p role="status" className="mt-2 text-sm">Your report is recorded. Awaiting the household's confirmation.</p>:<>
         <p className="mt-2 text-sm">If you are safe, have left the home and completed the cleaning, record your report. Do not return to the property for checkout.</p>
         <button type="button" className={buttonClass} disabled={busy} onClick={()=>void submit()}>I'm safe, I've left, and completed the service</button>
