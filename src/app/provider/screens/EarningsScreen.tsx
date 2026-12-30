@@ -110,7 +110,7 @@ function payoutStatus(row: ProviderEarningsBookingRow, variant: "pending" | "hel
     return { chip: "Pending", detail: "Late-cancellation compensation is waiting on payout approval." };
   }
   if (row.status === "completed_by_provider") return { chip: "Waiting on customer", detail: "Service is complete. Customer confirmation is the next payout milestone." };
-  if (hasCurrentPayoutApproval(row)) return { chip: "Approved", detail: "Payout is approved and waiting to be released." };
+  if (hasCurrentPayoutApproval(row)) return { chip: "Approved", detail: "Your earning is approved. Cleanr is still processing the transfer to Stripe; you do not need to request another payment." };
   return { chip: "Pending", detail: "Service is confirmed and waiting on payout approval." };
 }
 
@@ -154,6 +154,12 @@ function payoutScheduleLabel(summary: ProviderPayoutSummary | null) {
   if (interval === "daily") return "Every business day";
   if (interval === "manual") return "Keep available until I cash out";
   return interval ? interval.replaceAll("_", " ") : "Stripe schedule";
+}
+
+function depositFailureGuidance(code: string | null | undefined): string {
+  if (code === "insufficient_funds") return "Stripe could not complete this bank deposit because sufficient funds were not available. This does not mean Cleanr needs to pay the earning again. Check your Stripe balance and deposit status before requesting another cash out.";
+  if (["account_closed", "no_account", "invalid_account_number", "bank_account_restricted", "debit_not_authorized"].includes(code ?? "")) return "Stripe could not complete this bank deposit. Review your bank details in Stripe and follow its instructions before trying again.";
+  return "Stripe did not complete this bank deposit. Review its status in Stripe before requesting another cash out.";
 }
 
 function payoutHistoryLabel(status: string) {
@@ -370,9 +376,14 @@ export default function EarningsScreen() {
                     <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px]" style={{ color: CSP_TEXT_SECONDARY }}>{payout.automatic ? "Automatic" : "Cash out"}</span>
                   </div>
                   <p className="mt-1 text-xs" style={{ color: CSP_TEXT_SECONDARY }}>
-                    {payout.status === "paid" && payout.arrival_at ? `Deposited ${formatShortDate(payout.arrival_at)}` : payout.arrival_at ? `Expected ${formatShortDate(payout.arrival_at)}` : formatShortDate(payout.created_at) ?? "Stripe payout"}
+                    {["failed", "canceled"].includes(payout.status) ? "Bank deposit not completed" : payout.status === "paid" && payout.arrival_at ? `Deposited ${formatShortDate(payout.arrival_at)}` : payout.arrival_at ? `Expected ${formatShortDate(payout.arrival_at)}` : formatShortDate(payout.created_at) ?? "Stripe payout"}
                   </p>
-                  {payout.failure_code ? <p className="mt-1 text-xs text-red-300">{payout.failure_code.replaceAll("_", " ")}</p> : null}
+                  {["failed", "canceled"].includes(payout.status) ? (
+                    <div className="mt-2 space-y-2">
+                      <p className="text-xs leading-5 text-red-300">{depositFailureGuidance(payout.failure_code)}</p>
+                      <button type="button" disabled={payoutLoading} onClick={() => void openStripe()} className="text-xs font-semibold underline">Review deposit in Stripe</button>
+                    </div>
+                  ) : null}
                 </div>
                 <p className="text-sm font-semibold">{formatUsdFromCents(payout.amount_cents)}</p>
               </div>
