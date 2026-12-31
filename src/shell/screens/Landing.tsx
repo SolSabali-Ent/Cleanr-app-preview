@@ -204,7 +204,7 @@ export default function Landing() {
               <a href="/service-area.html" className="font-medium text-slate-700 hover:text-slate-950">Service area</a>
               <Link to="/trust-safety" className="font-medium text-slate-700 hover:text-slate-950">Trust & Safety</Link>
             </div>
-            <p className="text-sm text-slate-600">© 2026 Cleanr. Home cleaning made simple.</p>
+            <p className="text-sm text-slate-600">© {new Date().getFullYear()} Cleanr. All rights reserved. Home cleaning made simple.</p>
           </div>
         </div>
       </footer>
