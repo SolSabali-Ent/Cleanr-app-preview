@@ -157,16 +157,17 @@ function payoutScheduleLabel(summary: ProviderPayoutSummary | null) {
 }
 
 function depositFailureGuidance(code: string | null | undefined): string {
-  if (code === "insufficient_funds") return "Stripe could not complete this bank deposit because sufficient funds were not available. This does not mean Cleanr needs to pay the earning again. Check your Stripe balance and deposit status before requesting another cash out.";
-  if (["account_closed", "no_account", "invalid_account_number", "bank_account_restricted", "debit_not_authorized"].includes(code ?? "")) return "Stripe could not complete this bank deposit. Review your bank details in Stripe and follow its instructions before trying again.";
-  return "Stripe did not complete this bank deposit. Review its status in Stripe before requesting another cash out.";
+  if (code === "insufficient_funds") return "Stripe could not complete this past deposit because sufficient funds were not available. This is a historical deposit record, not another amount owed by Cleanr. Check your current Stripe balance and payout account before retrying.";
+  if (["account_closed", "no_account", "invalid_account_number", "bank_account_restricted", "debit_not_authorized"].includes(code ?? "")) return "Stripe could not complete this past deposit. If you have updated your payout information, check its current status in Stripe before retrying.";
+  return "This past deposit did not complete. Review your current balance and payout status in Stripe before retrying.";
 }
 
 function payoutHistoryLabel(status: string) {
   const normalized = status.toLowerCase();
   if (normalized === "paid") return "Deposited";
   if (normalized === "in_transit" || normalized === "pending") return "On the way";
-  if (normalized === "failed" || normalized === "canceled") return "Needs attention";
+  if (normalized === "failed") return "Deposit failed";
+  if (normalized === "canceled") return "Deposit canceled";
   return status.replaceAll("_", " ");
 }
 
@@ -366,7 +367,7 @@ export default function EarningsScreen() {
 
       {payoutSummary?.payouts?.length ? (
         <section style={{ marginBottom: CSP_SECTION_GAP }}>
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: CSP_TEXT_SECONDARY }}>Deposits</h2>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide" style={{ color: CSP_TEXT_SECONDARY }}>Deposit history</h2>
           <div className="rounded-2xl border px-4" style={{ backgroundColor: CSP_SURFACE, borderColor: "rgba(248,250,252,.08)" }}>
             {payoutSummary.payouts.slice(0, 5).map((payout) => (
               <div key={payout.id} className="flex items-start justify-between gap-4 border-b border-white/10 py-4 last:border-b-0">
@@ -376,13 +377,16 @@ export default function EarningsScreen() {
                     <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px]" style={{ color: CSP_TEXT_SECONDARY }}>{payout.automatic ? "Automatic" : "Cash out"}</span>
                   </div>
                   <p className="mt-1 text-xs" style={{ color: CSP_TEXT_SECONDARY }}>
-                    {["failed", "canceled"].includes(payout.status) ? "Bank deposit not completed" : payout.status === "paid" && payout.arrival_at ? `Deposited ${formatShortDate(payout.arrival_at)}` : payout.arrival_at ? `Expected ${formatShortDate(payout.arrival_at)}` : formatShortDate(payout.created_at) ?? "Stripe payout"}
+                    {["failed", "canceled"].includes(payout.status) ? `Not completed${payout.created_at ? ` · ${formatShortDate(payout.created_at)}` : ""}` : payout.status === "paid" && payout.arrival_at ? `Deposited ${formatShortDate(payout.arrival_at)}` : payout.arrival_at ? `Expected ${formatShortDate(payout.arrival_at)}` : formatShortDate(payout.created_at) ?? "Stripe payout"}
                   </p>
                   {["failed", "canceled"].includes(payout.status) ? (
-                    <div className="mt-2 space-y-2">
-                      <p className="text-xs leading-5 text-red-300">{depositFailureGuidance(payout.failure_code)}</p>
-                      <button type="button" disabled={payoutLoading} onClick={() => void openStripe()} className="text-xs font-semibold underline">Review deposit in Stripe</button>
-                    </div>
+                    <details className="mt-2 text-xs" style={{ color: CSP_TEXT_SECONDARY }}>
+                      <summary className="cursor-pointer font-medium">Deposit details</summary>
+                      <div className="mt-2 space-y-2">
+                        <p className="leading-5">{depositFailureGuidance(payout.failure_code)}</p>
+                        <button type="button" disabled={payoutLoading} onClick={() => void openStripe()} className="font-semibold underline">Review deposit in Stripe</button>
+                      </div>
+                    </details>
                   ) : null}
                 </div>
                 <p className="text-sm font-semibold">{formatUsdFromCents(payout.amount_cents)}</p>
